@@ -1,0 +1,170 @@
+
+.judge-dashboard {
+    min-height: 75vh;
+    padding: 50px 7%;
+}
+
+.judge-welcome {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 25px;
+    padding: 45px;
+    border: 1px solid var(--border-color);
+    border-radius: 18px;
+    background: var(--bg-card);
+}
+
+.judge-label {
+    color: var(--accent-light);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+}
+
+.judge-welcome h1 {
+    margin: 15px 0 10px;
+    color: var(--text-primary);
+    font-size: 34px;
+}
+
+.judge-welcome p {
+    max-width: 600px;
+    margin: 0;
+    color: var(--text-secondary);
+    line-height: 1.7;
+}
+
+.judge-welcome-icon {
+    font-size: 65px;
+}
+
+.judge-information {
+    margin-top: 45px;
+}
+
+.judge-section-heading {
+    margin-bottom: 25px;
+}
+
+.judge-section-heading h2 {
+    margin: 0 0 8px;
+    color: var(--text-primary);
+    font-size: 25px;
+}
+
+.judge-section-heading p {
+    margin: 0;
+    color: var(--text-secondary);
+}
+
+.judge-information-card {
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+    padding: 30px;
+    border: 1px solid var(--border-color);
+    border-radius: 16px;
+    background: var(--bg-card);
+}
+
+.judge-profile-icon {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    width: 65px;
+    height: 65px;
+    border-radius: 50%;
+    background: var(--bg-secondary);
+    font-size: 32px;
+}
+
+.judge-detail {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.judge-detail:last-child {
+    padding-bottom: 0;
+    border-bottom: none;
+}
+
+.judge-detail span {
+    color: var(--text-secondary);
+    font-size: 13px;
+}
+
+.judge-detail strong {
+    color: var(--text-primary);
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.judge-notice {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 22px;
+    padding: 18px;
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    background: var(--bg-secondary);
+}
+
+.judge-notice span {
+    font-size: 22px;
+}
+
+.judge-notice p {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 14px;
+    line-height: 1.6;
+}
+
+@media (max-width: 768px) {
+    .judge-dashboard {
+        padding: 35px 5%;
+    }
+
+    .judge-welcome {
+        padding: 30px;
+    }
+
+    .judge-welcome h1 {
+        font-size: 27px;
+    }
+
+    .judge-welcome-icon {
+        font-size: 48px;
+    }
+
+    .judge-information-card {
+        padding: 24px;
+    }
+}
+
+@media (max-width: 480px) {
+    .judge-welcome {
+        padding: 24px;
+    }
+
+    .judge-welcome-icon {
+        display: none;
+    }
+
+    .judge-welcome h1 {
+        font-size: 23px;
+    }
+
+    .judge-section-heading h2 {
+        font-size: 22px;
+    }
+
+    .judge-notice {
+        align-items: flex-start;
+    }
+}

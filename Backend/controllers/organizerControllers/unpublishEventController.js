@@ -1,0 +1,54 @@
+
+import Event from "../../models/Event.js";
+
+const unpublishEvent = async (req, res) => {
+    try {
+        const event = await Event.findOne({
+            _id: req.params.id,
+            organizer: req.user._id
+        });
+
+        if (!event) {
+            return res.status(404).json({
+                success: false,
+                message: "Event not found or you do not own this event."
+            });
+        }
+
+        if (!event.isPublished) {
+            return res.status(400).json({
+                success: false,
+                message: "Event is already unpublished."
+            });
+        }
+
+        const now = new Date();
+
+        if (now >= event.openingTime) {
+            return res.status(400).json({
+                success: false,
+                message: "An event cannot be unpublished after it opens."
+            });
+        }
+
+        event.isPublished = false;
+
+        await event.save();
+
+        return res.status(200).json({
+            success: true,
+            message: "Event unpublished successfully.",
+            event
+        });
+
+    } catch (error) {
+        console.error("Unpublish event error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to unpublish event."
+        });
+    }
+};
+
+export default unpublishEvent;

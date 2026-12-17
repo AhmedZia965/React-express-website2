@@ -1,0 +1,253 @@
+
+.admin-users-page {
+    min-height: 75vh;
+    padding: 50px 7%;
+}
+
+.admin-users-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 25px;
+    padding: 35px;
+    border: 1px solid var(--border-color);
+    border-radius: 18px;
+    background: var(--bg-card);
+}
+
+.admin-users-label {
+    color: var(--accent-light);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+}
+
+.admin-users-header h1 {
+    margin: 12px 0;
+    color: var(--text-primary);
+    font-size: 32px;
+}
+
+.admin-users-header p {
+    margin: 0;
+    color: var(--text-secondary);
+    line-height: 1.7;
+}
+
+.add-user-button {
+    padding: 13px 22px;
+    border: none;
+    border-radius: 8px;
+    background: var(--accent-primary);
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s ease;
+}
+
+.add-user-button:hover {
+    background: var(--accent-hover);
+}
+
+.create-user-section {
+    margin-top: 30px;
+    padding: 30px;
+    border: 1px solid var(--border-color);
+    border-radius: 16px;
+    background: var(--bg-card);
+}
+
+.create-user-section h2 {
+    margin: 0 0 25px;
+    color: var(--text-primary);
+    font-size: 23px;
+}
+
+.user-form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    margin-bottom: 20px;
+}
+
+.user-form-group label {
+    color: var(--text-primary);
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.user-form-group input,
+.user-form-group select,
+.users-filters input,
+.users-filters select {
+    width: 100%;
+    padding: 13px 14px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    outline: none;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    font-size: 14px;
+}
+
+.user-form-group input:focus,
+.user-form-group select:focus,
+.users-filters input:focus,
+.users-filters select:focus {
+    border-color: var(--accent-primary);
+}
+
+.user-form-group input::placeholder,
+.users-filters input::placeholder {
+    color: var(--text-secondary);
+}
+
+.user-error {
+    color: #ef4444;
+    font-size: 13px;
+}
+
+.user-form-actions {
+    display: flex;
+    gap: 12px;
+    margin-top: 25px;
+}
+
+.user-form-actions button {
+    padding: 12px 22px;
+    border: none;
+    border-radius: 8px;
+    background: var(--accent-primary);
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.user-form-actions button:hover {
+    background: var(--accent-hover);
+}
+
+.user-form-actions button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.user-form-actions .user-cancel-button {
+    border: 1px solid var(--border-color);
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+}
+
+.user-form-actions .user-cancel-button:hover {
+    background: var(--bg-primary);
+}
+
+.user-form-message {
+    margin-top: 18px;
+    color: var(--text-secondary);
+    font-size: 14px;
+}
+
+.users-list-section {
+    margin-top: 45px;
+}
+
+.users-list-heading {
+    margin-bottom: 25px;
+}
+
+.users-list-heading h2 {
+    margin: 0 0 8px;
+    color: var(--text-primary);
+    font-size: 25px;
+}
+
+.users-list-heading p {
+    margin: 0;
+    color: var(--text-secondary);
+}
+
+.users-filters {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 15px;
+    margin-bottom: 25px;
+}
+
+.users-empty-state {
+    padding: 55px 25px;
+    border: 1px dashed var(--border-color);
+    border-radius: 16px;
+    background: var(--bg-secondary);
+    text-align: center;
+}
+
+.users-empty-icon {
+    margin-bottom: 15px;
+    font-size: 45px;
+}
+
+.users-empty-state h3 {
+    margin: 0 0 12px;
+    color: var(--text-primary);
+    font-size: 21px;
+}
+
+.users-empty-state p {
+    max-width: 450px;
+    margin: 0 auto;
+    color: var(--text-secondary);
+    line-height: 1.7;
+}
+
+@media (max-width: 768px) {
+    .admin-users-page {
+        padding: 35px 5%;
+    }
+
+    .admin-users-header {
+        align-items: flex-start;
+        flex-direction: column;
+        padding: 28px;
+    }
+
+    .admin-users-header h1 {
+        font-size: 27px;
+    }
+
+    .add-user-button {
+        width: 100%;
+    }
+
+    .users-filters {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 480px) {
+    .admin-users-header {
+        padding: 22px;
+    }
+
+    .admin-users-header h1 {
+        font-size: 24px;
+    }
+
+    .create-user-section {
+        padding: 22px;
+    }
+
+    .user-form-actions {
+        flex-direction: column;
+    }
+
+    .user-form-actions button {
+        width: 100%;
+    }
+
+    .users-empty-state {
+        padding: 40px 18px;
+    }
+}

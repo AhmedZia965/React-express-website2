@@ -1,0 +1,343 @@
+
+import { useState, useEffect } from 'react';
+import { useForm } from 'react-hook-form';
+import { z } from 'zod';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { Link } from 'react-router-dom';
+import Navbar from '../LandingPage/Navbar';
+import Footer from '../LandingPage/Footer';
+import { createEvent, getOrganizerEvents } from '../../Services/OrganizerApi/organizerService';
+import './ManageEvents.css';
+
+const eventSchema = z.object({
+    code: z.string()
+        .trim()
+        .min(1, 'Event code is required.')
+        .regex(/^[A-Za-z0-9]+$/, 'Only letters and numbers are allowed.'),
+
+    title: z.string()
+        .trim()
+        .min(3, 'Title must contain at least 3 characters.')
+        .max(100, 'Title cannot exceed 100 characters.'),
+
+    description: z.string()
+        .trim()
+        .min(10, 'Description must contain at least 10 characters.'),
+
+    format: z.enum(['Workshop', 'Competition'], {
+        errorMap: () => ({ message: 'Please select an event format.' })
+    }),
+
+    capacity: z.coerce.number()
+        .int('Capacity must be a whole number.')
+        .min(1, 'Minimum capacity is 1.')
+        .max(24, 'Maximum capacity is 24.'),
+
+    fee: z.coerce.number()
+        .int('Fee must be a whole number.')
+        .min(0, 'Fee cannot be negative.')
+        .max(5000, 'Maximum fee is PKR 5000.'),
+
+    openingTime: z.string().min(1, 'Opening time is required.'),
+
+    closingTime: z.string().min(1, 'Closing time is required.')
+}).refine(
+    data => new Date(data.closingTime) > new Date(data.openingTime),
+    {
+        message: 'Closing time must be after opening time.',
+        path: ['closingTime']
+    }
+);
+
+function ManageEvents() {
+    const [showForm, setShowForm] = useState(false);
+    const [events, setEvents] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [submitting, setSubmitting] = useState(false);
+    const [message, setMessage] = useState('');
+    const [messageType, setMessageType] = useState('');
+
+    const {
+        register,
+        handleSubmit,
+        reset,
+        formState: { errors }
+    } = useForm({
+        resolver: zodResolver(eventSchema),
+        defaultValues: {
+            code: '',
+            title: '',
+            description: '',
+            format: '',
+            capacity: '',
+            fee: '',
+            openingTime: '',
+            closingTime: ''
+        }
+    });
+
+    const fetchEvents = async () => {
+        try {
+            setLoading(true);
+
+            const response = await getOrganizerEvents();
+
+            if (response.success) {
+                setEvents(response.events);
+            }
+        } catch (error) {
+            setMessage(
+                error.response?.data?.message || 'Failed to load events.'
+            );
+            setMessageType('error');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        fetchEvents();
+    }, []);
+
+    const onSubmit = async (data) => {
+        try {
+            setSubmitting(true);
+            setMessage('');
+
+            const response = await createEvent({
+                ...data,
+                code: data.code.trim().toUpperCase(),
+                title: data.title.trim(),
+                description: data.description.trim(),
+                openingTime: new Date(data.openingTime).toISOString(),
+                closingTime: new Date(data.closingTime).toISOString()
+            });
+
+            if (response.success) {
+                setMessage(response.message);
+                setMessageType('success');
+
+                reset();
+                setShowForm(false);
+
+                await fetchEvents();
+            }
+        } catch (error) {
+            setMessage(
+                error.response?.data?.message || 'Failed to create event.'
+            );
+            setMessageType('error');
+        } finally {
+            setSubmitting(false);
+        }
+    };
+
+    return (
+        <>
+            <Navbar />
+
+            <main className="manage-events-page">
+
+                <section className="manage-events-header">
+                    <div>
+                        <span className="manage-events-label">
+                            ORGANIZER PORTAL
+                        </span>
+
+                        <h1>Manage Events</h1>
+
+                        <p>
+                            Create and manage your University Technology
+                            Festival events.
+                        </p>
+                    </div>
+
+                    <button
+                        className="create-event-button"
+                        onClick={() => setShowForm(!showForm)}
+                    >
+                        {showForm ? 'Close Form' : '+ Create Event'}
+                    </button>
+                </section>
+
+                {showForm && (
+                    <section className="event-form-section">
+                        <h2>Create New Event</h2>
+
+                        <p>
+                            Fill in the details below to create a new draft event.
+                        </p>
+
+                        <form onSubmit={handleSubmit(onSubmit)}>
+
+                            <div className="event-form-grid">
+
+                                <div className="event-form-group">
+                                    <label>Event Code</label>
+                                    <input
+                                        type="text"
+                                        placeholder="e.g. TECH101"
+                                        {...register('code')}
+                                    />
+                                    {errors.code && <span className="form-error">{errors.code.message}</span>}
+                                </div>
+
+                                <div className="event-form-group">
+                                    <label>Event Title</label>
+                                    <input
+                                        type="text"
+                                        placeholder="Enter event title"
+                                        {...register('title')}
+                                    />
+                                    {errors.title && <span className="form-error">{errors.title.message}</span>}
+                                </div>
+
+                                <div className="event-form-group">
+                                    <label>Event Format</label>
+                                    <select {...register('format')}>
+                                        <option value="">Select format</option>
+                                        <option value="Workshop">Workshop</option>
+                                        <option value="Competition">Competition</option>
+                                    </select>
+                                    {errors.format && <span className="form-error">{errors.format.message}</span>}
+                                </div>
+
+                                <div className="event-form-group">
+                                    <label>Capacity (1–24)</label>
+                                    <input
+                                        type="number"
+                                        min="1"
+                                        max="24"
+                                        placeholder="Enter capacity"
+                                        {...register('capacity')}
+                                    />
+                                    {errors.capacity && <span className="form-error">{errors.capacity.message}</span>}
+                                </div>
+
+                                <div className="event-form-group">
+                                    <label>Registration Fee (PKR)</label>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        max="5000"
+                                        placeholder="Enter fee"
+                                        {...register('fee')}
+                                    />
+                                    {errors.fee && <span className="form-error">{errors.fee.message}</span>}
+                                </div>
+
+                                <div className="event-form-group">
+                                    <label>Opening Date & Time</label>
+                                    <input
+                                        type="datetime-local"
+                                        {...register('openingTime')}
+                                    />
+                                    {errors.openingTime && <span className="form-error">{errors.openingTime.message}</span>}
+                                </div>
+
+                                <div className="event-form-group">
+                                    <label>Closing Date & Time</label>
+                                    <input
+                                        type="datetime-local"
+                                        {...register('closingTime')}
+                                    />
+                                    {errors.closingTime && <span className="form-error">{errors.closingTime.message}</span>}
+                                </div>
+
+                                <div className="event-form-group full-width">
+                                    <label>Event Description</label>
+                                    <textarea
+                                        rows="5"
+                                        placeholder="Describe your event..."
+                                        {...register('description')}
+                                    />
+                                    {errors.description && <span className="form-error">{errors.description.message}</span>}
+                                </div>
+
+                            </div>
+
+                            <button
+                                type="submit"
+                                className="create-event-button"
+                                disabled={submitting}
+                            >
+                                {submitting ? 'Creating...' : 'Create Draft Event'}
+                            </button>
+
+                        </form>
+                    </section>
+                )}
+
+                {message && (
+                    <div className={`event-message ${messageType}`}>
+                        {message}
+                    </div>
+                )}
+
+                <section className="manage-events-content">
+
+                    <div className="manage-events-heading">
+                        <h2>Your Events</h2>
+
+                        <p>
+                            View and manage the events you have created.
+                        </p>
+                    </div>
+
+                    {loading ? (
+                        <p>Loading your events...</p>
+                    ) : events.length === 0 ? (
+                        <div className="manage-events-empty">
+                            <div className="manage-events-empty-icon">
+                                📅
+                            </div>
+
+                            <h3>No Events Available</h3>
+
+                            <p>
+                                Your created events will appear here once
+                                you create them.
+                            </p>
+
+                            <button
+                                className="empty-create-button"
+                                onClick={() => setShowForm(true)}
+                            >
+                                + Create Your First Event
+                            </button>
+                        </div>
+                    ) : (
+                        <div className="organizer-events-list">
+                            {events.map(event => (
+                                <div className="organizer-event-card" key={event._id}>
+                                    <h3>{event.title}</h3>
+
+                                    <p><strong>Code:</strong> {event.code}</p>
+                                    <p><strong>Format:</strong> {event.format}</p>
+                                    <p><strong>Capacity:</strong> {event.capacity}</p>
+                                    <p><strong>Fee:</strong> PKR {event.fee}</p>
+
+                                    <span className={`event-status ${event.isPublished ? 'published' : 'draft'}`}>
+                                        {event.isPublished ? 'Published' : 'Draft'}
+                                    </span>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+
+                    <div className="manage-events-back">
+                        <Link to="/organizer">
+                            ← Back to Dashboard
+                        </Link>
+                    </div>
+
+                </section>
+
+            </main>
+
+            <Footer />
+        </>
+    );
+}
+
+export default ManageEvents;

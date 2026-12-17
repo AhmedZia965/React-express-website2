@@ -1,0 +1,165 @@
+
+.admin-dashboard {
+    min-height: 75vh;
+    padding: 50px 7%;
+}
+
+.admin-welcome {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 25px;
+    padding: 45px;
+    border: 1px solid var(--border-color);
+    border-radius: 18px;
+    background: var(--bg-card);
+}
+
+.admin-label {
+    color: var(--accent-light);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+}
+
+.admin-welcome h1 {
+    margin: 15px 0 10px;
+    color: var(--text-primary);
+    font-size: 34px;
+}
+
+.admin-welcome p {
+    margin: 0;
+    color: var(--text-secondary);
+    line-height: 1.7;
+}
+
+.admin-welcome-icon {
+    font-size: 65px;
+}
+
+.admin-dashboard-content {
+    margin-top: 45px;
+}
+
+.admin-section-heading {
+    margin-bottom: 25px;
+}
+
+.admin-section-heading h2 {
+    margin: 0 0 8px;
+    color: var(--text-primary);
+    font-size: 25px;
+}
+
+.admin-section-heading p {
+    margin: 0;
+    color: var(--text-secondary);
+}
+
+.admin-dashboard-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 25px;
+}
+
+.admin-card {
+    padding: 28px;
+    border: 1px solid var(--border-color);
+    border-radius: 16px;
+    background: var(--bg-card);
+}
+
+.admin-card-icon {
+    margin-bottom: 18px;
+    font-size: 35px;
+}
+
+.admin-card h3 {
+    margin: 0 0 12px;
+    color: var(--text-primary);
+    font-size: 20px;
+}
+
+.admin-card p {
+    margin: 0 0 20px;
+    color: var(--text-secondary);
+    line-height: 1.7;
+}
+
+.admin-card a {
+    color: var(--accent-light);
+    font-weight: 600;
+    text-decoration: none;
+    transition: color 0.2s ease;
+}
+
+.admin-card a:hover {
+    color: var(--accent-primary);
+}
+
+.admin-account {
+    margin-top: 35px;
+    padding: 28px;
+    border: 1px solid var(--border-color);
+    border-radius: 16px;
+    background: var(--bg-card);
+}
+
+.admin-account h2 {
+    margin: 0 0 20px;
+    color: var(--text-primary);
+    font-size: 22px;
+}
+
+.admin-account-details {
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+    color: var(--text-secondary);
+    font-size: 14px;
+}
+
+.admin-account-details strong {
+    color: var(--text-primary);
+}
+
+@media (max-width: 768px) {
+    .admin-dashboard {
+        padding: 35px 5%;
+    }
+
+    .admin-welcome {
+        padding: 30px;
+    }
+
+    .admin-welcome h1 {
+        font-size: 27px;
+    }
+
+    .admin-welcome-icon {
+        font-size: 48px;
+    }
+
+    .admin-dashboard-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 480px) {
+    .admin-welcome {
+        padding: 24px;
+    }
+
+    .admin-welcome-icon {
+        display: none;
+    }
+
+    .admin-welcome h1 {
+        font-size: 23px;
+    }
+
+    .admin-section-heading h2 {
+        font-size: 22px;
+    }
+}

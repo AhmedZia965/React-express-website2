@@ -1,0 +1,140 @@
+
+import axios from "axios";
+
+const BASE_URL = "http://localhost:3000/api";
+
+// Get Authentication Token
+const getToken = () => {
+    return localStorage.getItem("token");
+};
+
+// Get Admin Dashboard Statistics
+export const getAdminDashboard = async () => {
+    const response = await axios.get(
+        `${BASE_URL}/admin/dashboard`,
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};
+
+// Get All Users
+export const getUsers = async () => {
+    const response = await axios.get(
+        `${BASE_URL}/admin/users`,
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};
+
+// Search Users
+export const searchUsers = async (search) => {
+    const response = await axios.get(
+        `${BASE_URL}/admin/users/search`,
+        {
+            params: { search },
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};
+
+// Filter Users by Role
+export const filterUsers = async (role) => {
+    const response = await axios.get(
+        `${BASE_URL}/admin/users/filter`,
+        {
+            params: { role },
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};
+
+// Create Organizer or Judge
+export const createUser = async (userData) => {
+    const response = await axios.post(
+        `${BASE_URL}/admin/users`,
+        userData,
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};
+
+// Get Festival Configuration
+export const getFestivalConfig = async () => {
+    const response = await axios.get(
+        `${BASE_URL}/festival/config`,
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};
+
+// Update Festival Configuration
+export const updateFestivalConfig = async (configData) => {
+    const response = await axios.put(
+        `${BASE_URL}/festival/config`,
+        configData,
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};
+
+// Get Festival Clock
+export const getFestivalClock = async () => {
+    const response = await axios.get(
+        `${BASE_URL}/festival/clock`,
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};
+
+// Advance Festival Clock
+export const advanceFestivalClock = async (clockData) => {
+    const response = await axios.put(
+        `${BASE_URL}/festival/clock/advance`,
+        clockData,
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};

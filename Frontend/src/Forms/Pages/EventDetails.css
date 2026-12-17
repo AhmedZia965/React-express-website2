@@ -1,0 +1,125 @@
+
+/* EVENT DETAILS PAGE */
+
+.event-details-page {
+    min-height: 70vh;
+    padding: 55px 7% 80px;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+}
+
+.event-details-container {
+    max-width: 1000px;
+    margin: 0 auto;
+}
+
+/* BACK LINK */
+
+.back-to-events {
+    display: inline-block;
+    margin-bottom: 30px;
+    color: var(--accent-light);
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: color 0.2s ease;
+}
+
+.back-to-events:hover {
+    color: var(--accent-primary);
+}
+
+/* EMPTY STATE */
+
+.event-details-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding: 75px 25px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 15px;
+}
+
+.event-empty-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 75px;
+    height: 75px;
+    margin-bottom: 22px;
+    border-radius: 18px;
+    background: var(--bg-secondary);
+    font-size: 32px;
+}
+
+.event-details-empty h1 {
+    margin: 0 0 13px;
+    font-size: 30px;
+}
+
+.event-details-empty p {
+    max-width: 480px;
+    margin: 0 0 18px;
+    color: var(--text-secondary);
+    font-size: 15px;
+    line-height: 1.7;
+}
+
+.event-details-empty small {
+    margin-bottom: 25px;
+    color: var(--text-secondary);
+    font-size: 12px;
+}
+
+/* BROWSE EVENTS BUTTON */
+
+.back-events-button {
+    display: inline-block;
+    padding: 12px 22px;
+    border-radius: 8px;
+    background: var(--accent-primary);
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 700;
+    text-decoration: none;
+    transition: background 0.2s ease;
+}
+
+.back-events-button:hover {
+    background: var(--accent-hover);
+}
+
+/* EVENT DETAILS CARD - FOR BACKEND DATA LATER */
+
+.event-details-card {
+    padding: 30px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 15px;
+}
+
+/* RESPONSIVE DESIGN */
+
+@media (max-width: 600px) {
+    .event-details-page {
+        padding: 40px 5% 60px;
+    }
+
+    .event-details-empty {
+        padding: 55px 18px;
+    }
+
+    .event-details-empty h1 {
+        font-size: 25px;
+    }
+
+    .event-details-empty p {
+        font-size: 14px;
+    }
+
+    .event-details-card {
+        padding: 20px;
+    }
+}

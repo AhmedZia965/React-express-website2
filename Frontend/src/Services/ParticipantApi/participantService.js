@@ -1,0 +1,55 @@
+
+import axios from "axios";
+
+const BASE_URL = "http://localhost:3000/api";
+
+const getToken = () => localStorage.getItem("token");
+
+// Register Participant
+export const registerParticipant = async (userData) => {
+    const response = await axios.post(
+        `${BASE_URL}/auth/register`,
+        userData
+    );
+
+    return response.data;
+};
+
+// Login User
+export const loginUser = async (credentials) => {
+    const response = await axios.post(
+        `${BASE_URL}/auth/login`,
+        credentials
+    );
+
+    return response.data;
+};
+
+// Get Participant Profile
+export const getParticipantProfile = async () => {
+    const response = await axios.get(
+        `${BASE_URL}/participant/profile`,
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};
+
+// Update Participant Profile
+export const updateParticipantProfile = async (profileData) => {
+    const response = await axios.put(
+        `${BASE_URL}/participant/profile`,
+        profileData,
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};
