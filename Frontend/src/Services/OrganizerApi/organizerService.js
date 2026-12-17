@@ -1,7 +1,7 @@
 
 import axios from "axios";
 
-const BASE_URL = "http://localhost:3000/api";
+const BASE_URL = "https://react-express-website2.onrender.com/api";
 
 // Get Authentication Token
 const getToken = () => {
@@ -81,6 +81,7 @@ export const unpublishEvent = async (eventId) => {
 
     return response.data;
 };
+
 // Get Public Home / Festival Information
 export const getHomeData = async () => {
     const response = await axios.get(`${BASE_URL}/events/home`);
