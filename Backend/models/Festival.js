@@ -3,6 +3,11 @@ import mongoose from "mongoose";
 
 const festivalSchema = new mongoose.Schema(
     {
+        _id: {
+            type: String,
+            default: "UNIVERSITY_TECH_FESTIVAL"
+        },
+
         name: {
             type: String,
             required: true,
@@ -40,9 +45,6 @@ const festivalSchema = new mongoose.Schema(
         timestamps: true
     }
 );
-
-// Only one festival configuration is allowed
-festivalSchema.index({}, { unique: true });
 
 const Festival = mongoose.model("Festival", festivalSchema);
 

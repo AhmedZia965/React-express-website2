@@ -4,9 +4,17 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Link } from 'react-router-dom';
+
 import Navbar from '../LandingPage/Navbar';
 import Footer from '../LandingPage/Footer';
-import { createEvent, getOrganizerEvents } from '../../Services/OrganizerApi/organizerService';
+
+import {
+    createEvent,
+    getOrganizerEvents,
+    publishEvent,
+    unpublishEvent
+} from '../../Services/OrganizerApi/organizerService';
+
 import './ManageEvents.css';
 
 const eventSchema = z.object({
@@ -38,9 +46,11 @@ const eventSchema = z.object({
         .min(0, 'Fee cannot be negative.')
         .max(5000, 'Maximum fee is PKR 5000.'),
 
-    openingTime: z.string().min(1, 'Opening time is required.'),
+    openingTime: z.string()
+        .min(1, 'Opening time is required.'),
 
-    closingTime: z.string().min(1, 'Closing time is required.')
+    closingTime: z.string()
+        .min(1, 'Closing time is required.')
 }).refine(
     data => new Date(data.closingTime) > new Date(data.openingTime),
     {
@@ -54,6 +64,8 @@ function ManageEvents() {
     const [events, setEvents] = useState([]);
     const [loading, setLoading] = useState(true);
     const [submitting, setSubmitting] = useState(false);
+    const [updatingEventId, setUpdatingEventId] = useState(null);
+
     const [message, setMessage] = useState('');
     const [messageType, setMessageType] = useState('');
 
@@ -76,6 +88,7 @@ function ManageEvents() {
         }
     });
 
+    // Fetch Organizer Events
     const fetchEvents = async () => {
         try {
             setLoading(true);
@@ -87,7 +100,8 @@ function ManageEvents() {
             }
         } catch (error) {
             setMessage(
-                error.response?.data?.message || 'Failed to load events.'
+                error.response?.data?.message ||
+                'Failed to load events.'
             );
             setMessageType('error');
         } finally {
@@ -99,6 +113,7 @@ function ManageEvents() {
         fetchEvents();
     }, []);
 
+    // Create Event
     const onSubmit = async (data) => {
         try {
             setSubmitting(true);
@@ -124,11 +139,66 @@ function ManageEvents() {
             }
         } catch (error) {
             setMessage(
-                error.response?.data?.message || 'Failed to create event.'
+                error.response?.data?.message ||
+                'Failed to create event.'
             );
             setMessageType('error');
         } finally {
             setSubmitting(false);
+        }
+    };
+
+    // Publish Event
+    const handlePublish = async (eventId) => {
+        try {
+            setUpdatingEventId(eventId);
+            setMessage('');
+
+            const response = await publishEvent(eventId);
+
+            if (response.success) {
+                setMessage(
+                    response.message || 'Event published successfully.'
+                );
+                setMessageType('success');
+
+                await fetchEvents();
+            }
+        } catch (error) {
+            setMessage(
+                error.response?.data?.message ||
+                'Failed to publish event.'
+            );
+            setMessageType('error');
+        } finally {
+            setUpdatingEventId(null);
+        }
+    };
+
+    // Unpublish Event
+    const handleUnpublish = async (eventId) => {
+        try {
+            setUpdatingEventId(eventId);
+            setMessage('');
+
+            const response = await unpublishEvent(eventId);
+
+            if (response.success) {
+                setMessage(
+                    response.message || 'Event unpublished successfully.'
+                );
+                setMessageType('success');
+
+                await fetchEvents();
+            }
+        } catch (error) {
+            setMessage(
+                error.response?.data?.message ||
+                'Failed to unpublish event.'
+            );
+            setMessageType('error');
+        } finally {
+            setUpdatingEventId(null);
         }
     };
 
@@ -138,6 +208,7 @@ function ManageEvents() {
 
             <main className="manage-events-page">
 
+                {/* Header */}
                 <section className="manage-events-header">
                     <div>
                         <span className="manage-events-label">
@@ -153,6 +224,7 @@ function ManageEvents() {
                     </div>
 
                     <button
+                        type="button"
                         className="create-event-button"
                         onClick={() => setShowForm(!showForm)}
                     >
@@ -160,6 +232,7 @@ function ManageEvents() {
                     </button>
                 </section>
 
+                {/* Create Event Form */}
                 {showForm && (
                     <section className="event-form-section">
                         <h2>Create New Event</h2>
@@ -174,36 +247,55 @@ function ManageEvents() {
 
                                 <div className="event-form-group">
                                     <label>Event Code</label>
+
                                     <input
                                         type="text"
                                         placeholder="e.g. TECH101"
                                         {...register('code')}
                                     />
-                                    {errors.code && <span className="form-error">{errors.code.message}</span>}
+
+                                    {errors.code && (
+                                        <span className="form-error">
+                                            {errors.code.message}
+                                        </span>
+                                    )}
                                 </div>
 
                                 <div className="event-form-group">
                                     <label>Event Title</label>
+
                                     <input
                                         type="text"
                                         placeholder="Enter event title"
                                         {...register('title')}
                                     />
-                                    {errors.title && <span className="form-error">{errors.title.message}</span>}
+
+                                    {errors.title && (
+                                        <span className="form-error">
+                                            {errors.title.message}
+                                        </span>
+                                    )}
                                 </div>
 
                                 <div className="event-form-group">
                                     <label>Event Format</label>
+
                                     <select {...register('format')}>
                                         <option value="">Select format</option>
                                         <option value="Workshop">Workshop</option>
                                         <option value="Competition">Competition</option>
                                     </select>
-                                    {errors.format && <span className="form-error">{errors.format.message}</span>}
+
+                                    {errors.format && (
+                                        <span className="form-error">
+                                            {errors.format.message}
+                                        </span>
+                                    )}
                                 </div>
 
                                 <div className="event-form-group">
                                     <label>Capacity (1–24)</label>
+
                                     <input
                                         type="number"
                                         min="1"
@@ -211,11 +303,17 @@ function ManageEvents() {
                                         placeholder="Enter capacity"
                                         {...register('capacity')}
                                     />
-                                    {errors.capacity && <span className="form-error">{errors.capacity.message}</span>}
+
+                                    {errors.capacity && (
+                                        <span className="form-error">
+                                            {errors.capacity.message}
+                                        </span>
+                                    )}
                                 </div>
 
                                 <div className="event-form-group">
                                     <label>Registration Fee (PKR)</label>
+
                                     <input
                                         type="number"
                                         min="0"
@@ -223,35 +321,58 @@ function ManageEvents() {
                                         placeholder="Enter fee"
                                         {...register('fee')}
                                     />
-                                    {errors.fee && <span className="form-error">{errors.fee.message}</span>}
+
+                                    {errors.fee && (
+                                        <span className="form-error">
+                                            {errors.fee.message}
+                                        </span>
+                                    )}
                                 </div>
 
                                 <div className="event-form-group">
                                     <label>Opening Date & Time</label>
+
                                     <input
                                         type="datetime-local"
                                         {...register('openingTime')}
                                     />
-                                    {errors.openingTime && <span className="form-error">{errors.openingTime.message}</span>}
+
+                                    {errors.openingTime && (
+                                        <span className="form-error">
+                                            {errors.openingTime.message}
+                                        </span>
+                                    )}
                                 </div>
 
                                 <div className="event-form-group">
                                     <label>Closing Date & Time</label>
+
                                     <input
                                         type="datetime-local"
                                         {...register('closingTime')}
                                     />
-                                    {errors.closingTime && <span className="form-error">{errors.closingTime.message}</span>}
+
+                                    {errors.closingTime && (
+                                        <span className="form-error">
+                                            {errors.closingTime.message}
+                                        </span>
+                                    )}
                                 </div>
 
                                 <div className="event-form-group full-width">
                                     <label>Event Description</label>
+
                                     <textarea
                                         rows="5"
                                         placeholder="Describe your event..."
                                         {...register('description')}
                                     />
-                                    {errors.description && <span className="form-error">{errors.description.message}</span>}
+
+                                    {errors.description && (
+                                        <span className="form-error">
+                                            {errors.description.message}
+                                        </span>
+                                    )}
                                 </div>
 
                             </div>
@@ -261,19 +382,21 @@ function ManageEvents() {
                                 className="create-event-button"
                                 disabled={submitting}
                             >
-                                {submitting ? 'Creating...' : 'Create Draft Event'}
+                                {submitting ? 'Creating...' : 'Create Event'}
                             </button>
 
                         </form>
                     </section>
                 )}
 
+                {/* Success and Error Messages */}
                 {message && (
                     <div className={`event-message ${messageType}`}>
                         {message}
                     </div>
                 )}
 
+                {/* Events List */}
                 <section className="manage-events-content">
 
                     <div className="manage-events-heading">
@@ -300,6 +423,7 @@ function ManageEvents() {
                             </p>
 
                             <button
+                                type="button"
                                 className="empty-create-button"
                                 onClick={() => setShowForm(true)}
                             >
@@ -308,20 +432,83 @@ function ManageEvents() {
                         </div>
                     ) : (
                         <div className="organizer-events-list">
+
                             {events.map(event => (
-                                <div className="organizer-event-card" key={event._id}>
+                                <div
+                                    className="organizer-event-card"
+                                    key={event._id}
+                                >
                                     <h3>{event.title}</h3>
 
-                                    <p><strong>Code:</strong> {event.code}</p>
-                                    <p><strong>Format:</strong> {event.format}</p>
-                                    <p><strong>Capacity:</strong> {event.capacity}</p>
-                                    <p><strong>Fee:</strong> PKR {event.fee}</p>
+                                    <p>
+                                        <strong>Code:</strong> {event.code}
+                                    </p>
 
-                                    <span className={`event-status ${event.isPublished ? 'published' : 'draft'}`}>
+                                    <p>
+                                        <strong>Format:</strong> {event.format}
+                                    </p>
+
+                                    <p>
+                                        <strong>Capacity:</strong> {event.capacity}
+                                    </p>
+
+                                    <p>
+                                        <strong>Fee:</strong> PKR {event.fee}
+                                    </p>
+
+                                    <p>
+                                        <strong>Opening:</strong>{' '}
+                                        {new Date(event.openingTime).toLocaleString('en-PK', {
+                                            timeZone: 'Asia/Karachi'
+                                        })}
+                                    </p>
+
+                                    <p>
+                                        <strong>Closing:</strong>{' '}
+                                        {new Date(event.closingTime).toLocaleString('en-PK', {
+                                            timeZone: 'Asia/Karachi'
+                                        })}
+                                    </p>
+
+                                    <span
+                                        className={`event-status ${
+                                            event.isPublished ? 'published' : 'draft'
+                                        }`}
+                                    >
                                         {event.isPublished ? 'Published' : 'Draft'}
                                     </span>
+
+                                    {/* Publish / Unpublish Actions */}
+                                    <div className="event-actions">
+
+                                        {!event.isPublished ? (
+                                            <button
+                                                type="button"
+                                                className="publish-event-button"
+                                                onClick={() => handlePublish(event._id)}
+                                                disabled={updatingEventId === event._id}
+                                            >
+                                                {updatingEventId === event._id
+                                                    ? 'Processing...'
+                                                    : 'Publish'}
+                                            </button>
+                                        ) : (
+                                            <button
+                                                type="button"
+                                                className="unpublish-event-button"
+                                                onClick={() => handleUnpublish(event._id)}
+                                                disabled={updatingEventId === event._id}
+                                            >
+                                                {updatingEventId === event._id
+                                                    ? 'Processing...'
+                                                    : 'Unpublish'}
+                                            </button>
+                                        )}
+
+                                    </div>
                                 </div>
                             ))}
+
                         </div>
                     )}
 

@@ -1,5 +1,6 @@
 
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../Context/AuthContext';
 import { getJudgeProfile } from '../../Services/JudgeApi/judgeService';
 import Navbar from '../LandingPage/Navbar';
@@ -7,11 +8,18 @@ import Footer from '../LandingPage/Footer';
 import './JudgeDashboard.css';
 
 function JudgeDashboard() {
-    const { user, updateUser } = useAuth();
+    const { user, updateUser, logout } = useAuth();
+    const navigate = useNavigate();
 
     const [judge, setJudge] = useState(user);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState('');
+
+    const handleLogout = () => {
+        localStorage.removeItem('token');
+        logout();
+        navigate('/login', { replace: true });
+    };
 
     useEffect(() => {
         const fetchJudgeProfile = async () => {
@@ -56,6 +64,14 @@ function JudgeDashboard() {
                             Welcome to the University Technology Festival.
                             Your judge account information is displayed below.
                         </p>
+
+                        <button
+                            type="button"
+                            className="judge-logout-button"
+                            onClick={handleLogout}
+                        >
+                            Sign Out
+                        </button>
                     </div>
 
                     <div className="judge-welcome-icon">

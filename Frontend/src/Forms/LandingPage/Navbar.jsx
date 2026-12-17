@@ -2,13 +2,45 @@
 import { useState } from 'react';
 import { NavLink, Link } from 'react-router-dom';
 import { useTheme } from '../../Context/ThemeContext';
+import { useAuth } from '../../Context/AuthContext';
 import './LandingPageComponents.css';
 
 function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
   const { isDark, toggleTheme } = useTheme();
+  const { user, isAuthenticated } = useAuth();
 
   const closeMenu = () => setMenuOpen(false);
+
+  const getRoleLinks = () => {
+    switch (user?.role) {
+      case 'Participant':
+        return [
+          { to: '/participant', label: 'Dashboard' },
+          { to: '/participant/profile', label: 'My Profile' }
+        ];
+
+      case 'Organizer':
+        return [
+          { to: '/organizer', label: 'Dashboard' },
+          { to: '/organizer/events', label: 'Manage Events' }
+        ];
+
+      case 'Admin':
+        return [
+          { to: '/admin', label: 'Dashboard' },
+          { to: '/admin/users', label: 'Manage Users' }
+        ];
+
+      case 'Judge':
+        return [
+          { to: '/judge', label: 'Dashboard' }
+        ];
+
+      default:
+        return [];
+    }
+  };
 
   return (
     <header className="site-header">
@@ -39,6 +71,7 @@ function Navbar() {
         <div className={`navbar-menu ${menuOpen ? 'active' : ''}`}>
 
           <div className="navbar-links">
+
             <NavLink
               to="/"
               end
@@ -59,6 +92,22 @@ function Navbar() {
             >
               Events
             </NavLink>
+
+            {/* Role-Based Navigation */}
+            {isAuthenticated && getRoleLinks().map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end
+                onClick={closeMenu}
+                className={({ isActive }) =>
+                  isActive ? 'nav-link active' : 'nav-link'
+                }
+              >
+                {item.label}
+              </NavLink>
+            ))}
+
           </div>
 
           {/* Authentication Buttons */}
@@ -73,21 +122,29 @@ function Navbar() {
               {isDark ? '☀️ Light' : '🌙 Dark'}
             </button>
 
-            <Link
-              to="/login"
-              className="nav-login"
-              onClick={closeMenu}
-            >
-              Sign In
-            </Link>
+            {isAuthenticated ? (
+              <span className="navbar-user">
+                {user?.name}
+              </span>
+            ) : (
+              <>
+                <Link
+                  to="/login"
+                  className="nav-login"
+                  onClick={closeMenu}
+                >
+                  Sign In
+                </Link>
 
-            <Link
-              to="/register"
-              className="nav-register"
-              onClick={closeMenu}
-            >
-              Register <span>→</span>
-            </Link>
+                <Link
+                  to="/register"
+                  className="nav-register"
+                  onClick={closeMenu}
+                >
+                  Register <span>→</span>
+                </Link>
+              </>
+            )}
 
           </div>
         </div>

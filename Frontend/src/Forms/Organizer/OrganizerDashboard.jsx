@@ -1,6 +1,6 @@
 
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../Context/AuthContext';
 import { getOrganizerEvents } from '../../Services/OrganizerApi/organizerService';
 import Navbar from '../LandingPage/Navbar';
@@ -8,11 +8,18 @@ import Footer from '../LandingPage/Footer';
 import './OrganizerDashboard.css';
 
 function OrganizerDashboard() {
-    const { user } = useAuth();
+    const { user, logout } = useAuth();
+    const navigate = useNavigate();
 
     const [events, setEvents] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
+
+    const handleLogout = () => {
+        localStorage.removeItem('token');
+        logout();
+        navigate('/login', { replace: true });
+    };
 
     useEffect(() => {
         const fetchEvents = async () => {
@@ -67,6 +74,14 @@ function OrganizerDashboard() {
                             Manage your festival events and keep track
                             of your event activities.
                         </p>
+
+                        <button
+                            type="button"
+                            className="organizer-logout-button"
+                            onClick={handleLogout}
+                        >
+                            Sign Out
+                        </button>
                     </div>
 
                     <div className="organizer-welcome-icon">

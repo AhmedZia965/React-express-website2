@@ -1,8 +1,9 @@
-
+ 
 import { useState, useEffect, useCallback } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
+
 import Navbar from '../LandingPage/Navbar';
 import Footer from '../LandingPage/Footer';
 
@@ -57,6 +58,7 @@ function Users() {
     const [users, setUsers] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
     const [listError, setListError] = useState('');
+
     const [message, setMessage] = useState('');
     const [messageType, setMessageType] = useState('');
 
@@ -75,14 +77,13 @@ function Users() {
         }
     });
 
-    // Load, search, and filter users
+    // Fetch users with search and role filtering
     const fetchUsers = useCallback(async () => {
         setIsLoading(true);
         setListError('');
 
         try {
             let response;
-
             const searchTerm = search.trim();
 
             if (searchTerm) {
@@ -95,7 +96,6 @@ function Users() {
 
             let fetchedUsers = response.users || [];
 
-            // Apply role filter after searching if both are selected
             if (searchTerm && roleFilter !== 'All') {
                 fetchedUsers = fetchedUsers.filter(
                     user => user.role === roleFilter
@@ -139,7 +139,6 @@ function Users() {
 
             reset();
 
-            // Refresh the users list
             await fetchUsers();
 
         } catch (error) {
@@ -152,26 +151,47 @@ function Users() {
         }
     };
 
+    // User statistics
+    const organizerCount = users.filter(
+        user => user.role === 'Organizer'
+    ).length;
+
+    const participantCount = users.filter(
+        user => user.role === 'Participant'
+    ).length;
+
+    const judgeCount = users.filter(
+        user => user.role === 'Judge'
+    ).length;
+
+    const adminCount = users.filter(
+        user => user.role === 'Admin'
+    ).length;
+
     return (
         <>
             <Navbar />
 
             <main className="admin-users-page">
 
+                {/* HEADER */}
+
                 <section className="admin-users-header">
                     <div>
                         <span className="admin-users-label">
-                            ADMINISTRATION
+                            ADMINISTRATION PORTAL
                         </span>
 
                         <h1>Manage Users</h1>
 
                         <p>
-                            Create and manage Organizer and Judge accounts.
+                            Manage participant, organizer, judge and
+                            administrator accounts.
                         </p>
                     </div>
 
                     <button
+                        type="button"
                         className="add-user-button"
                         onClick={() => {
                             setShowForm(!showForm);
@@ -183,89 +203,147 @@ function Users() {
                     </button>
                 </section>
 
+                {/* USER STATISTICS */}
+
+                <section className="users-statistics">
+
+                    <div className="users-stat-card">
+                        <span className="users-stat-icon">👥</span>
+                        <div>
+                            <p>Total Users</p>
+                            <h2>{users.length}</h2>
+                        </div>
+                    </div>
+
+                    <div className="users-stat-card">
+                        <span className="users-stat-icon organizer-icon">🛠️</span>
+                        <div>
+                            <p>Organizers</p>
+                            <h2>{organizerCount}</h2>
+                        </div>
+                    </div>
+
+                    <div className="users-stat-card">
+                        <span className="users-stat-icon participant-icon">🎓</span>
+                        <div>
+                            <p>Participants</p>
+                            <h2>{participantCount}</h2>
+                        </div>
+                    </div>
+
+                    <div className="users-stat-card">
+                        <span className="users-stat-icon judge-icon">⚖️</span>
+                        <div>
+                            <p>Judges</p>
+                            <h2>{judgeCount}</h2>
+                        </div>
+                    </div>
+
+                    <div className="users-stat-card">
+                        <span className="users-stat-icon admin-icon">🔐</span>
+                        <div>
+                            <p>Admins</p>
+                            <h2>{adminCount}</h2>
+                        </div>
+                    </div>
+
+                </section>
+
+                {/* CREATE USER FORM */}
+
                 {showForm && (
                     <section className="create-user-section">
 
-                        <h2>Create New User</h2>
+                        <div className="users-section-heading">
+                            <div>
+                                <h2>Create New User</h2>
+                                <p>
+                                    Add a new Organizer or Judge account.
+                                </p>
+                            </div>
+                        </div>
 
                         <form onSubmit={handleSubmit(onSubmit)}>
 
-                            <div className="user-form-group">
-                                <label htmlFor="name">Full Name</label>
+                            <div className="user-form-grid">
 
-                                <input
-                                    id="name"
-                                    type="text"
-                                    placeholder="Enter full name"
-                                    maxLength={60}
-                                    {...register('name')}
-                                />
+                                <div className="user-form-group">
+                                    <label htmlFor="name">Full Name</label>
 
-                                {errors.name && (
-                                    <span className="user-error">
-                                        {errors.name.message}
-                                    </span>
-                                )}
-                            </div>
+                                    <input
+                                        id="name"
+                                        type="text"
+                                        placeholder="Enter full name"
+                                        maxLength={60}
+                                        {...register('name')}
+                                    />
 
-                            <div className="user-form-group">
-                                <label htmlFor="email">Email Address</label>
+                                    {errors.name && (
+                                        <span className="user-error">
+                                            {errors.name.message}
+                                        </span>
+                                    )}
+                                </div>
 
-                                <input
-                                    id="email"
-                                    type="email"
-                                    placeholder="Enter email address"
-                                    maxLength={254}
-                                    {...register('email')}
-                                />
+                                <div className="user-form-group">
+                                    <label htmlFor="email">Email Address</label>
 
-                                {errors.email && (
-                                    <span className="user-error">
-                                        {errors.email.message}
-                                    </span>
-                                )}
-                            </div>
+                                    <input
+                                        id="email"
+                                        type="email"
+                                        placeholder="Enter email address"
+                                        maxLength={254}
+                                        {...register('email')}
+                                    />
 
-                            <div className="user-form-group">
-                                <label htmlFor="password">Password</label>
+                                    {errors.email && (
+                                        <span className="user-error">
+                                            {errors.email.message}
+                                        </span>
+                                    )}
+                                </div>
 
-                                <input
-                                    id="password"
-                                    type="password"
-                                    placeholder="Create a strong password"
-                                    maxLength={128}
-                                    {...register('password')}
-                                />
+                                <div className="user-form-group">
+                                    <label htmlFor="password">Password</label>
 
-                                {errors.password && (
-                                    <span className="user-error">
-                                        {errors.password.message}
-                                    </span>
-                                )}
+                                    <input
+                                        id="password"
+                                        type="password"
+                                        placeholder="Create a strong password"
+                                        maxLength={128}
+                                        {...register('password')}
+                                    />
 
-                                <small>
-                                    At least 8 characters, including uppercase,
-                                    lowercase, a number, and a special character.
-                                </small>
-                            </div>
+                                    {errors.password && (
+                                        <span className="user-error">
+                                            {errors.password.message}
+                                        </span>
+                                    )}
 
-                            <div className="user-form-group">
-                                <label htmlFor="role">Account Role</label>
+                                    <small>
+                                        At least 8 characters, including uppercase,
+                                        lowercase, a number and a special character.
+                                    </small>
+                                </div>
 
-                                <select id="role" {...register('role')}>
-                                    <option value="Organizer">Organizer</option>
-                                    <option value="Judge">Judge</option>
-                                </select>
+                                <div className="user-form-group">
+                                    <label htmlFor="role">Account Role</label>
 
-                                {errors.role && (
-                                    <span className="user-error">
-                                        {errors.role.message}
-                                    </span>
-                                )}
+                                    <select id="role" {...register('role')}>
+                                        <option value="Organizer">Organizer</option>
+                                        <option value="Judge">Judge</option>
+                                    </select>
+
+                                    {errors.role && (
+                                        <span className="user-error">
+                                            {errors.role.message}
+                                        </span>
+                                    )}
+                                </div>
+
                             </div>
 
                             <div className="user-form-actions">
-
                                 <button
                                     type="submit"
                                     disabled={isSubmitting}
@@ -285,7 +363,6 @@ function Users() {
                                 >
                                     Cancel
                                 </button>
-
                             </div>
 
                             {message && (
@@ -298,24 +375,37 @@ function Users() {
                     </section>
                 )}
 
+                {/* USERS TABLE */}
+
                 <section className="users-list-section">
 
-                    <div className="users-list-heading">
-                        <h2>All Users</h2>
+                    <div className="users-section-heading">
+                        <div>
+                            <h2>All User Accounts</h2>
+                            <p>
+                                Search, filter and view registered accounts.
+                            </p>
+                        </div>
 
-                        <p>
-                            Search and filter user accounts.
-                        </p>
+                        <span className="users-total-badge">
+                            {users.length} Users
+                        </span>
                     </div>
+
+                    {/* SEARCH AND FILTER */}
 
                     <div className="users-filters">
 
-                        <input
-                            type="search"
-                            placeholder="Search by name or email..."
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                        />
+                        <div className="users-search-box">
+                            <span>⌕</span>
+
+                            <input
+                                type="search"
+                                placeholder="Search by name or email..."
+                                value={search}
+                                onChange={(e) => setSearch(e.target.value)}
+                            />
+                        </div>
 
                         <select
                             value={roleFilter}
@@ -330,54 +420,92 @@ function Users() {
 
                     </div>
 
-                    <div className="users-results">
+                    {/* TABLE */}
+
+                    <div className="users-table-container">
 
                         {isLoading ? (
-                            <p>Loading users...</p>
+                            <div className="users-table-message">
+                                Loading user accounts...
+                            </div>
                         ) : listError ? (
-                            <p>{listError}</p>
+                            <div className="users-table-message users-table-error">
+                                {listError}
+                            </div>
                         ) : users.length === 0 ? (
-
-                            <div className="users-empty-state">
+                            <div className="users-table-message">
                                 <div className="users-empty-icon">👥</div>
-
-                                <h3>No Users Available</h3>
-
+                                <h3>No Users Found</h3>
                                 <p>
-                                    No user accounts match your search or filter.
+                                    No accounts match your current search
+                                    or role filter.
                                 </p>
                             </div>
-
                         ) : (
+                            <div className="users-table-scroll">
 
-                            <>
-                                <p className="users-count">
-                                    Showing {users.length} user(s)
-                                </p>
+                                <table className="users-table">
 
-                                <div className="users-list">
+                                    <thead>
+                                        <tr>
+                                            <th>#</th>
+                                            <th>User</th>
+                                            <th>Email Address</th>
+                                            <th>Role</th>
+                                            <th>Account Created</th>
+                                        </tr>
+                                    </thead>
 
-                                    {users.map(user => (
-                                        <div
-                                            className="user-item"
-                                            key={user._id}
-                                        >
-                                            <div>
-                                                <h3>{user.name}</h3>
-                                                <p>{user.email}</p>
-                                            </div>
+                                    <tbody>
+                                        {users.map((user, index) => (
+                                            <tr key={user._id}>
+                                                <td>{index + 1}</td>
 
-                                            <span className={`user-role ${user.role?.toLowerCase()}`}>
-                                                {user.role}
-                                            </span>
-                                        </div>
-                                    ))}
+                                                <td>
+                                                    <div className="table-user-info">
+                                                        <div className="table-user-avatar">
+                                                            {user.name?.charAt(0).toUpperCase()}
+                                                        </div>
 
-                                </div>
-                            </>
+                                                        <strong>{user.name}</strong>
+                                                    </div>
+                                                </td>
+
+                                                <td>{user.email}</td>
+
+                                                <td>
+                                                    <span className={`table-role-badge ${user.role?.toLowerCase()}`}>
+                                                        {user.role}
+                                                    </span>
+                                                </td>
+
+                                                <td>
+                                                    {user.createdAt
+                                                        ? new Date(user.createdAt)
+                                                            .toLocaleDateString('en-PK', {
+                                                                timeZone: 'Asia/Karachi',
+                                                                day: '2-digit',
+                                                                month: 'short',
+                                                                year: 'numeric'
+                                                            })
+                                                        : '—'}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+
+                                </table>
+
+                            </div>
                         )}
 
                     </div>
+
+                    {!isLoading && !listError && users.length > 0 && (
+                        <div className="users-table-footer">
+                            Showing {users.length} user account(s)
+                        </div>
+                    )}
 
                 </section>
 

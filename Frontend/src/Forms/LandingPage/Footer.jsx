@@ -1,8 +1,11 @@
 
 import { Link } from 'react-router-dom';
+import { useAuth } from '../../Context/AuthContext';
 import './LandingPageComponents.css';
 
 function Footer() {
+  const { isAuthenticated } = useAuth();
+
   return (
     <footer className="site-footer">
 
@@ -37,8 +40,13 @@ function Footer() {
 
           <Link to="/">Home</Link>
           <Link to="/events">Browse Events</Link>
-          <Link to="/login">Sign In</Link>
-          <Link to="/register">Register</Link>
+
+          {!isAuthenticated && (
+            <>
+              <Link to="/login">Sign In</Link>
+              <Link to="/register">Register</Link>
+            </>
+          )}
         </div>
 
         {/* Festival */}
@@ -50,14 +58,17 @@ function Footer() {
           <Link to="/events">Upcoming Events</Link>
         </div>
 
-        {/* Account */}
-        <div className="footer-column">
-          <h3>Your Account</h3>
+        {/* Role Logins */}
+        {!isAuthenticated && (
+          <div className="footer-column">
+            <h3>Portal Login</h3>
 
-          <Link to="/login">Participant Login</Link>
-          <Link to="/register">Create Account</Link>
-          <Link to="/events">Explore Festival</Link>
-        </div>
+            <Link to="/login">Participant Login</Link>
+            <Link to="/login">Organizer Login</Link>
+            <Link to="/login">Judge Login</Link>
+            <Link to="/login">Admin Login</Link>
+          </div>
+        )}
 
       </div>
 

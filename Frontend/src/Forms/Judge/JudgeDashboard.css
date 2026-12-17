@@ -168,3 +168,22 @@
         align-items: flex-start;
     }
 }
+
+
+
+.judge-logout-button {
+    margin-top: 18px;
+    padding: 10px 22px;
+    border: none;
+    border-radius: 8px;
+    background: #ef4444;
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s ease;
+}
+
+.judge-logout-button:hover {
+    background: #dc2626;
+}

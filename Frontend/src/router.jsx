@@ -18,7 +18,8 @@ import MyProfile from './Forms/Participant/MyProfile';
 
 import JudgeDashboard from './Forms/Judge/JudgeDashboard';
 
-import ProtectedRoute from "./ProtectedRoutes/ProtectedRoute";
+import ProtectedRoute from './ProtectedRoutes/ProtectedRoute';
+
 const router = createBrowserRouter([
 
     // Public Pages

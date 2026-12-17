@@ -1,5 +1,5 @@
 
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../Context/AuthContext';
 
 import Navbar from '../LandingPage/Navbar';
@@ -8,7 +8,14 @@ import Footer from '../LandingPage/Footer';
 import './ParticipantDashboard.css';
 
 function ParticipantDashboard() {
-    const { user } = useAuth();
+    const { user, logout } = useAuth();
+    const navigate = useNavigate();
+
+    const handleLogout = () => {
+        localStorage.removeItem('token');
+        logout();
+        navigate('/login', { replace: true });
+    };
 
     return (
         <>
@@ -32,6 +39,14 @@ function ParticipantDashboard() {
                             Manage your profile and explore the
                             University Technology Festival.
                         </p>
+
+                        <button
+                            type="button"
+                            className="participant-logout-button"
+                            onClick={handleLogout}
+                        >
+                            Sign Out
+                        </button>
                     </div>
 
                     <div className="participant-welcome-icon">

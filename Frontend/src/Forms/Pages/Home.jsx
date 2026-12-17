@@ -1,10 +1,13 @@
 
 import { Link } from 'react-router-dom';
+import { useAuth } from '../../Context/AuthContext';
 import Navbar from '../LandingPage/Navbar';
 import Footer from '../LandingPage/Footer';
 import './Home.css';
 
 function Home() {
+  const { isAuthenticated } = useAuth();
+
   return (
     <>
       <Navbar />
@@ -35,9 +38,11 @@ function Home() {
                 Browse Events <span>→</span>
               </Link>
 
-              <Link to="/register" className="hero-btn-secondary">
-                Register Now
-              </Link>
+              {!isAuthenticated && (
+                <Link to="/register" className="hero-btn-secondary">
+                  Register Now
+                </Link>
+              )}
             </div>
 
             <div className="hero-details">
@@ -130,20 +135,22 @@ function Home() {
         </section>
 
         {/* Registration CTA */}
-        <section className="home-cta">
-          <div>
-            <span>YOUR JOURNEY STARTS HERE</span>
-            <h2>Ready to Be Part of TECHFEST?</h2>
-            <p>
-              Explore the events and register to participate
-              in the University Technology Festival.
-            </p>
-          </div>
+        {!isAuthenticated && (
+          <section className="home-cta">
+            <div>
+              <span>YOUR JOURNEY STARTS HERE</span>
+              <h2>Ready to Be Part of TECHFEST?</h2>
+              <p>
+                Explore the events and register to participate
+                in the University Technology Festival.
+              </p>
+            </div>
 
-          <Link to="/register" className="hero-btn-primary">
-            Join the Festival →
-          </Link>
-        </section>
+            <Link to="/register" className="hero-btn-primary">
+              Join the Festival →
+            </Link>
+          </section>
+        )}
 
       </main>
 
