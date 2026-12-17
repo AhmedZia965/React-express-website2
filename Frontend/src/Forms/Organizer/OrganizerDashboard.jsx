@@ -2,7 +2,10 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../Context/AuthContext';
-import { getOrganizerEvents } from '../../Services/OrganizerApi/organizerService';
+import {
+    getOrganizerEvents,
+    getHomeData
+} from '../../Services/OrganizerApi/organizerService';
 import Navbar from '../LandingPage/Navbar';
 import Footer from '../LandingPage/Footer';
 import './OrganizerDashboard.css';
@@ -15,12 +18,17 @@ function OrganizerDashboard() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
 
+    const [festival, setFestival] = useState(null);
+    const [festivalLoading, setFestivalLoading] = useState(true);
+    const [festivalError, setFestivalError] = useState('');
+
     const handleLogout = () => {
         localStorage.removeItem('token');
         logout();
         navigate('/login', { replace: true });
     };
 
+    // Fetch Organizer Events
     useEffect(() => {
         const fetchEvents = async () => {
             try {
@@ -44,6 +52,30 @@ function OrganizerDashboard() {
         fetchEvents();
     }, []);
 
+    // Fetch Festival Information
+    useEffect(() => {
+        const fetchFestival = async () => {
+            try {
+                setFestivalLoading(true);
+
+                const response = await getHomeData();
+
+                if (response.success) {
+                    setFestival(response.home);
+                }
+            } catch (error) {
+                setFestivalError(
+                    error.response?.data?.message ||
+                    'Failed to load festival information.'
+                );
+            } finally {
+                setFestivalLoading(false);
+            }
+        };
+
+        fetchFestival();
+    }, []);
+
     const totalEvents = events.length;
 
     const publishedEvents = events.filter(
@@ -60,6 +92,7 @@ function OrganizerDashboard() {
 
             <main className="organizer-dashboard">
 
+                {/* Welcome Section */}
                 <section className="organizer-welcome">
                     <div>
                         <span className="organizer-label">
@@ -89,6 +122,96 @@ function OrganizerDashboard() {
                     </div>
                 </section>
 
+                {/* Upcoming Festival Section */}
+                <section className="organizer-festival-section">
+
+                    <div className="organizer-section-heading">
+                        <h2>Upcoming Festival</h2>
+
+                        <p>
+                            Festival schedule and current festival information.
+                        </p>
+                    </div>
+
+                    {festivalLoading ? (
+                        <p>Loading festival information...</p>
+                    ) : festivalError ? (
+                        <p className="organizer-error">
+                            {festivalError}
+                        </p>
+                    ) : festival ? (
+                        <div className="organizer-festival-card">
+
+                            <span className="organizer-label">
+                                UNIVERSITY TECHNOLOGY FESTIVAL
+                            </span>
+
+                            <h2>{festival.festivalName}</h2>
+
+                            <div className="organizer-festival-details">
+
+                                <div>
+                                    <strong>Start Date</strong>
+
+                                    <p>
+                                        {new Date(
+                                            festival.startDate
+                                        ).toLocaleDateString(
+                                            'en-GB',
+                                            {
+                                                timeZone: 'Asia/Karachi'
+                                            }
+                                        )}
+                                    </p>
+                                </div>
+
+                                <div>
+                                    <strong>End Date</strong>
+
+                                    <p>
+                                        {new Date(
+                                            festival.endDate
+                                        ).toLocaleDateString(
+                                            'en-GB',
+                                            {
+                                                timeZone: 'Asia/Karachi'
+                                            }
+                                        )}
+                                    </p>
+                                </div>
+
+                                <div>
+                                    <strong>Festival Clock (PKT)</strong>
+
+                                    <p>
+                                        {new Date(
+                                            festival.festivalClock
+                                        ).toLocaleString(
+                                            'en-GB',
+                                            {
+                                                timeZone: 'Asia/Karachi',
+                                                dateStyle: 'medium',
+                                                timeStyle: 'short'
+                                            }
+                                        )}
+                                    </p>
+                                </div>
+
+                                <div>
+                                    <strong>Published Events</strong>
+
+                                    <p>
+                                        {festival.totalPublishedEvents}
+                                    </p>
+                                </div>
+
+                            </div>
+                        </div>
+                    ) : null}
+
+                </section>
+
+                {/* Dashboard Content */}
                 <section className="organizer-dashboard-content">
 
                     <div className="organizer-section-heading">
@@ -101,7 +224,9 @@ function OrganizerDashboard() {
 
                     <div className="organizer-dashboard-grid">
 
+                        {/* Manage Events */}
                         <div className="organizer-card">
+
                             <div className="organizer-card-icon">
                                 📅
                             </div>
@@ -116,9 +241,12 @@ function OrganizerDashboard() {
                             <Link to="/organizer/events">
                                 Manage Events →
                             </Link>
+
                         </div>
 
+                        {/* Account Information */}
                         <div className="organizer-card">
+
                             <div className="organizer-card-icon">
                                 👤
                             </div>
@@ -130,6 +258,7 @@ function OrganizerDashboard() {
                             </p>
 
                             <div className="organizer-account-info">
+
                                 <span>
                                     <strong>Name:</strong>{' '}
                                     {user?.name || 'Not available'}
@@ -144,17 +273,22 @@ function OrganizerDashboard() {
                                     <strong>Role:</strong>{' '}
                                     {user?.role || 'Organizer'}
                                 </span>
+
                             </div>
+
                         </div>
 
                     </div>
 
+                    {/* Event Statistics */}
                     <div className="organizer-section-heading organizer-stats-heading">
+
                         <h2>Event Statistics</h2>
 
                         <p>
                             Overview of your created events.
                         </p>
+
                     </div>
 
                     {loading ? (
@@ -164,7 +298,9 @@ function OrganizerDashboard() {
                     ) : (
                         <div className="organizer-stats-grid">
 
+                            {/* Total Events */}
                             <div className="organizer-stat-card">
+
                                 <span className="organizer-stat-icon">
                                     📊
                                 </span>
@@ -173,9 +309,12 @@ function OrganizerDashboard() {
                                     <h3>Total Events</h3>
                                     <p>{totalEvents}</p>
                                 </div>
+
                             </div>
 
+                            {/* Published Events */}
                             <div className="organizer-stat-card">
+
                                 <span className="organizer-stat-icon">
                                     ✅
                                 </span>
@@ -184,9 +323,12 @@ function OrganizerDashboard() {
                                     <h3>Published Events</h3>
                                     <p>{publishedEvents}</p>
                                 </div>
+
                             </div>
 
+                            {/* Draft Events */}
                             <div className="organizer-stat-card">
+
                                 <span className="organizer-stat-icon">
                                     📝
                                 </span>
@@ -195,6 +337,7 @@ function OrganizerDashboard() {
                                     <h3>Draft Events</h3>
                                     <p>{draftEvents}</p>
                                 </div>
+
                             </div>
 
                         </div>

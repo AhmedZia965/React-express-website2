@@ -4,13 +4,7 @@ import Event from "../../models/Event.js";
 const getOrganizerEvents = async (req, res) => {
     try {
         const events = await Event.find({
-            $or: [
-                { isPublished: true },
-                {
-                    organizer: req.user._id,
-                    isPublished: false
-                }
-            ]
+            organizer: req.user._id
         })
             .populate("organizer", "name email")
             .sort({ createdAt: -1 });

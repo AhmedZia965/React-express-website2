@@ -235,3 +235,56 @@
 .organizer-logout-button:hover {
     background: #dc2626;
 }
+
+.organizer-festival-section {
+    margin-bottom: 45px;
+}
+
+.organizer-festival-card {
+    padding: 30px;
+    margin-top: 20px;
+    border: 1px solid var(--border-color);
+    border-radius: 18px;
+    background: var(--bg-card);
+}
+
+.organizer-festival-card h2 {
+    margin: 12px 0 25px;
+    color: var(--text-primary);
+}
+
+.organizer-festival-details {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 20px;
+}
+
+.organizer-festival-details > div {
+    padding: 18px;
+    border-radius: 12px;
+    background: var(--bg-secondary);
+}
+
+.organizer-festival-details strong {
+    color: var(--text-secondary);
+    font-size: 14px;
+}
+
+.organizer-festival-details p {
+    color: var(--text-primary);
+    font-size: 17px;
+    font-weight: 600;
+    margin-bottom: 0;
+}
+
+@media (max-width: 768px) {
+    .organizer-festival-details {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+@media (max-width: 480px) {
+    .organizer-festival-details {
+        grid-template-columns: 1fr;
+    }
+}

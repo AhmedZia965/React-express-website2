@@ -81,3 +81,8 @@ export const unpublishEvent = async (eventId) => {
 
     return response.data;
 };
+// Get Public Home / Festival Information
+export const getHomeData = async () => {
+    const response = await axios.get(`${BASE_URL}/events/home`);
+    return response.data;
+};

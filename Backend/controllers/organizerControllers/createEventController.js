@@ -1,5 +1,15 @@
 
 import Event from "../../models/Event.js";
+import Festival from "../../models/Festival.js";
+
+const getPKTDate = (date) => {
+    return new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Karachi",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+    }).format(date);
+};
 
 const createEvent = async (req, res) => {
     try {
@@ -66,6 +76,35 @@ const createEvent = async (req, res) => {
             return res.status(400).json({
                 success: false,
                 message: "Closing time must be after opening time."
+            });
+        }
+
+        // Get configured festival dates
+        const festival = await Festival.findOne();
+
+        if (!festival) {
+            return res.status(400).json({
+                success: false,
+                message: "Festival has not been configured."
+            });
+        }
+
+        // Compare calendar dates in PKT
+        const festivalStartDay = getPKTDate(festival.startDate);
+        const festivalEndDay = getPKTDate(festival.endDate);
+
+        const eventOpeningDay = getPKTDate(opening);
+        const eventClosingDay = getPKTDate(closing);
+
+        if (
+            eventOpeningDay < festivalStartDay ||
+            eventOpeningDay > festivalEndDay ||
+            eventClosingDay < festivalStartDay ||
+            eventClosingDay > festivalEndDay
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Event dates must fall within the three-day festival period."
             });
         }
 

@@ -9,8 +9,10 @@ import { useAuth } from '../../Context/AuthContext';
 
 import {
     getAdminDashboard,
+    getAdminEvents,
     getFestivalConfig,
-    updateFestivalConfig
+    updateFestivalConfig,
+    advanceFestivalClock
 } from '../../Services/AdminApi/adminService';
 
 import Navbar from '../LandingPage/Navbar';
@@ -48,12 +50,25 @@ function AdminDashboard() {
     const navigate = useNavigate();
 
     const [dashboard, setDashboard] = useState(null);
+    const [events, setEvents] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
+    const [eventsLoading, setEventsLoading] = useState(true);
     const [error, setError] = useState('');
+    const [eventsError, setEventsError] = useState('');
+
+    const [eventSearch, setEventSearch] = useState('');
+    const [eventStatus, setEventStatus] = useState('All');
+    const [eventFormat, setEventFormat] = useState('All');
+    const [eventState, setEventState] = useState('All');
 
     const [configLoading, setConfigLoading] = useState(true);
     const [configMessage, setConfigMessage] = useState('');
     const [configError, setConfigError] = useState('');
+
+    const [clockInput, setClockInput] = useState('');
+    const [clockMessage, setClockMessage] = useState('');
+    const [clockError, setClockError] = useState('');
+    const [clockSubmitting, setClockSubmitting] = useState(false);
 
     const {
         register,
@@ -75,24 +90,44 @@ function AdminDashboard() {
         navigate('/login', { replace: true });
     };
 
-    useEffect(() => {
-        const fetchDashboard = async () => {
-            try {
-                const response = await getAdminDashboard();
+    const fetchDashboard = async () => {
+        try {
+            const response = await getAdminDashboard();
 
-                if (response.success) {
-                    setDashboard(response.dashboard);
-                }
-            } catch (error) {
-                setError(
-                    error.response?.data?.message ||
-                    'Failed to load dashboard statistics.'
-                );
-            } finally {
-                setIsLoading(false);
+            if (response.success) {
+                setDashboard(response.dashboard);
             }
-        };
+        } catch (error) {
+            setError(
+                error.response?.data?.message ||
+                'Failed to load dashboard statistics.'
+            );
+        } finally {
+            setIsLoading(false);
+        }
+    };
 
+    const fetchEvents = async () => {
+        try {
+            setEventsLoading(true);
+            setEventsError('');
+
+            const response = await getAdminEvents();
+
+            if (response.success) {
+                setEvents(response.events || []);
+            }
+        } catch (error) {
+            setEventsError(
+                error.response?.data?.message ||
+                'Failed to load festival events.'
+            );
+        } finally {
+            setEventsLoading(false);
+        }
+    };
+
+    useEffect(() => {
         const fetchConfig = async () => {
             try {
                 const response = await getFestivalConfig();
@@ -123,6 +158,7 @@ function AdminDashboard() {
         };
 
         fetchDashboard();
+        fetchEvents();
         fetchConfig();
     }, [reset]);
 
@@ -156,20 +192,108 @@ function AdminDashboard() {
         }
     };
 
-    const organizerCount =
-        dashboard?.users?.organizers ??
-        dashboard?.users?.totalOrganizers ?? 0;
+    const handleAdvanceClock = async (e) => {
+        e.preventDefault();
 
-    const participantCount =
-        dashboard?.users?.participants ??
-        dashboard?.users?.totalParticipants ?? 0;
+        setClockMessage('');
+        setClockError('');
 
-    const judgeCount =
-        dashboard?.users?.judges ??
-        dashboard?.users?.totalJudges ?? 0;
+        if (!clockInput) {
+            setClockError('Please select a new festival date and time.');
+            return;
+        }
+
+        const selectedDate = new Date(clockInput);
+
+        if (
+            Number.isNaN(selectedDate.getTime()) ||
+            selectedDate.getSeconds() !== 0 ||
+            selectedDate.getMilliseconds() !== 0
+        ) {
+            setClockError('Please select a valid date and time.');
+            return;
+        }
+
+        try {
+            setClockSubmitting(true);
+
+            const response = await advanceFestivalClock({
+                festivalClock: selectedDate.toISOString()
+            });
+
+            if (response.success) {
+                setClockMessage(response.message);
+                setClockInput('');
+
+                await fetchDashboard();
+            }
+        } catch (error) {
+            setClockError(
+                error.response?.data?.message ||
+                'Failed to advance festival clock.'
+            );
+        } finally {
+            setClockSubmitting(false);
+        }
+    };
+
+    const organizerCount = dashboard?.users?.organizers ?? 0;
+    const participantCount = dashboard?.users?.participants ?? 0;
+    const judgeCount = dashboard?.users?.judges ?? 0;
+    const adminCount = dashboard?.users?.admins ?? 0;
 
     const totalAccounts =
-        organizerCount + participantCount + judgeCount;
+        organizerCount + participantCount + judgeCount + adminCount;
+
+    const publishedCount = events.filter(event => event.isPublished).length;
+    const draftCount = events.filter(event => !event.isPublished).length;
+
+    const getEventState = (event) => {
+        if (!event.isPublished) {
+            return 'Draft';
+        }
+
+        const clock = dashboard?.festivalClock
+            ? new Date(dashboard.festivalClock)
+            : new Date();
+
+        const opening = new Date(event.openingTime);
+        const closing = new Date(event.closingTime);
+
+        if (clock < opening) return 'Upcoming';
+        if (clock < closing) return 'Open';
+
+        return 'Closed';
+    };
+
+    const filteredEvents = events.filter(event => {
+        const search = eventSearch.trim().toLowerCase();
+
+        const matchesSearch =
+            !search ||
+            event.title?.toLowerCase().includes(search) ||
+            event.code?.toLowerCase().includes(search);
+
+        const matchesStatus =
+            eventStatus === 'All' ||
+            (eventStatus === 'Published' && event.isPublished) ||
+            (eventStatus === 'Draft' && !event.isPublished);
+
+        const matchesFormat =
+            eventFormat === 'All' ||
+            event.format === eventFormat;
+
+        const matchesState =
+            eventState === 'All' ||
+            getEventState(event) === eventState;
+
+        return (
+            matchesSearch &&
+            matchesStatus &&
+            matchesFormat &&
+            matchesState
+        );
+    });
 
     return (
         <>
@@ -190,8 +314,8 @@ function AdminDashboard() {
                         </h1>
 
                         <p>
-                            Manage festival settings, users, events,
-                            and the festival clock from one place.
+                            Your central control panel for managing
+                            festival events, users, and settings.
                         </p>
                     </div>
 
@@ -210,14 +334,14 @@ function AdminDashboard() {
 
                 <section className="admin-dashboard-content">
 
-                    {/* SECTION HEADING */}
+                    {/* OVERVIEW */}
 
                     <div className="admin-section-heading">
                         <span>CONTROL CENTER</span>
                         <h2>Administration Overview</h2>
                         <p>
-                            Monitor festival activity and manage your
-                            administration settings.
+                            A complete overview of your festival
+                            administration.
                         </p>
                     </div>
 
@@ -228,179 +352,296 @@ function AdminDashboard() {
                     )}
 
                     {error && (
-                        <div className="admin-error">
-                            {error}
-                        </div>
+                        <div className="admin-error">{error}</div>
                     )}
 
-                    {/* DASHBOARD CARDS */}
+                    <div className="admin-overview-grid">
 
-                    <div className="admin-dashboard-grid">
-
-                        {/* USER STATISTICS */}
-
-                        <div className="admin-card admin-users-card">
-                            <div className="admin-card-top">
-                                <div className="admin-card-icon">👥</div>
-                                <span className="admin-card-tag">ACCOUNTS</span>
-                            </div>
-
-                            <h3>User Management</h3>
-
-                            <p>
-                                Overview of registered users across
-                                festival roles.
-                            </p>
-
-                            <div className="admin-user-table-wrapper">
-                                <h4>User Statistics</h4>
-
-                                <table className="admin-user-table">
-                                    <thead>
-                                        <tr>
-                                            <th>Role</th>
-                                            <th>Accounts</th>
-                                        </tr>
-                                    </thead>
-
-                                    <tbody>
-                                        <tr>
-                                            <td>
-                                                <span className="admin-role-badge organizer-badge">
-                                                    Organizer
-                                                </span>
-                                            </td>
-                                            <td>{organizerCount}</td>
-                                        </tr>
-
-                                        <tr>
-                                            <td>
-                                                <span className="admin-role-badge participant-badge">
-                                                    Participant
-                                                </span>
-                                            </td>
-                                            <td>{participantCount}</td>
-                                        </tr>
-
-                                        <tr>
-                                            <td>
-                                                <span className="admin-role-badge judge-badge">
-                                                    Judge
-                                                </span>
-                                            </td>
-                                            <td>{judgeCount}</td>
-                                        </tr>
-                                    </tbody>
-
-                                    <tfoot>
-                                        <tr>
-                                            <th>Total Accounts</th>
-                                            <th>{totalAccounts}</th>
-                                        </tr>
-                                    </tfoot>
-                                </table>
-                            </div>
-
-                            <Link to="/admin/users" className="admin-card-link">
-                                Manage Users <span>→</span>
-                            </Link>
+                        <div className="admin-overview-card">
+                            <span className="admin-overview-icon">👥</span>
+                            <span>Total Accounts</span>
+                            <strong>{isLoading ? '...' : totalAccounts}</strong>
+                            <small>Across all festival roles</small>
                         </div>
 
-                        {/* EVENT STATISTICS */}
-
-                        <div className="admin-card">
-                            <div className="admin-card-top">
-                                <div className="admin-card-icon">📅</div>
-                                <span className="admin-card-tag">EVENTS</span>
-                            </div>
-
-                            <h3>Festival Events</h3>
-
-                            <p>
-                                Festival-wide event publication and
-                                current event status.
-                            </p>
-
-                            {dashboard ? (
-                                <>
-                                    <div className="admin-event-total">
-                                        <strong>
-                                            {dashboard.events?.totalPublished ?? 0}
-                                        </strong>
-                                        <span>Published Events</span>
-                                    </div>
-
-                                    <div className="admin-event-stats">
-                                        <div>
-                                            <span className="event-dot upcoming-dot"></span>
-                                            <span>Upcoming</span>
-                                            <strong>{dashboard.events?.upcoming ?? 0}</strong>
-                                        </div>
-
-                                        <div>
-                                            <span className="event-dot open-dot"></span>
-                                            <span>Open</span>
-                                            <strong>{dashboard.events?.open ?? 0}</strong>
-                                        </div>
-
-                                        <div>
-                                            <span className="event-dot closed-dot"></span>
-                                            <span>Closed</span>
-                                            <strong>{dashboard.events?.closed ?? 0}</strong>
-                                        </div>
-                                    </div>
-                                </>
-                            ) : (
-                                <div className="admin-card-placeholder">
-                                    Event statistics will appear here.
-                                </div>
-                            )}
+                        <div className="admin-overview-card">
+                            <span className="admin-overview-icon">🎤</span>
+                            <span>Organizers</span>
+                            <strong>{isLoading ? '...' : organizerCount}</strong>
+                            <small>Event management accounts</small>
                         </div>
 
-                        {/* FESTIVAL CLOCK */}
+                        <div className="admin-overview-card">
+                            <span className="admin-overview-icon">🎓</span>
+                            <span>Participants</span>
+                            <strong>{isLoading ? '...' : participantCount}</strong>
+                            <small>Registered participants</small>
+                        </div>
 
-                        <div className="admin-card">
-                            <div className="admin-card-top">
-                                <div className="admin-card-icon">🕒</div>
-                                <span className="admin-card-tag">TIME CONTROL</span>
-                            </div>
+                        <div className="admin-overview-card">
+                            <span className="admin-overview-icon">⚖️</span>
+                            <span>Judges</span>
+                            <strong>{isLoading ? '...' : judgeCount}</strong>
+                            <small>Festival judge accounts</small>
+                        </div>
 
-                            <h3>Festival Clock</h3>
+                        <div className="admin-overview-card">
+                            <span className="admin-overview-icon">📅</span>
+                            <span>Published Events</span>
+                            <strong>{eventsLoading ? '...' : publishedCount}</strong>
+                            <small>Available to participants</small>
+                        </div>
 
-                            <p>
-                                Monitor the manually controlled festival
-                                date and time.
-                            </p>
-
-                            <div className="admin-clock-display">
-                                <span>Current Festival Time</span>
-
-                                <strong>
-                                    {dashboard?.festivalClock
-                                        ? new Date(dashboard.festivalClock)
-                                            .toLocaleString('en-PK', {
-                                                timeZone: 'Asia/Karachi',
-                                                dateStyle: 'medium',
-                                                timeStyle: 'short'
-                                            })
-                                        : 'Not available'}
-                                </strong>
-
-                                <span className="admin-clock-note">
-                                    Pakistan Standard Time (PKT)
-                                </span>
-                            </div>
-
-                            <div className="admin-card-placeholder">
-                                Clock controls can be added here.
-                            </div>
+                        <div className="admin-overview-card">
+                            <span className="admin-overview-icon">📝</span>
+                            <span>Draft Events</span>
+                            <strong>{eventsLoading ? '...' : draftCount}</strong>
+                            <small>Awaiting publication</small>
                         </div>
 
                     </div>
 
+                    {/* EVENT MANAGEMENT */}
+
+                    <section className="admin-events-section">
+
+                        <div className="admin-section-heading">
+                            <span>FESTIVAL MANAGEMENT</span>
+                            <h2>All Festival Events</h2>
+                            <p>
+                                View events created by every organizer,
+                                including unpublished drafts.
+                            </p>
+                        </div>
+
+                        <div className="admin-event-summary">
+                            <div>
+                                <strong>{events.length}</strong>
+                                <span>Total Events</span>
+                            </div>
+
+                            <div>
+                                <strong>{publishedCount}</strong>
+                                <span>Published</span>
+                            </div>
+
+                            <div>
+                                <strong>{draftCount}</strong>
+                                <span>Drafts</span>
+                            </div>
+                        </div>
+
+                        <div className="admin-event-filters">
+
+                            <input
+                                type="text"
+                                placeholder="Search by event title or code..."
+                                value={eventSearch}
+                                onChange={(e) => setEventSearch(e.target.value)}
+                            />
+
+                            <select
+                                value={eventStatus}
+                                onChange={(e) => setEventStatus(e.target.value)}
+                            >
+                                <option value="All">All Publication Status</option>
+                                <option value="Published">Published</option>
+                                <option value="Draft">Draft</option>
+                            </select>
+
+                            <select
+                                value={eventFormat}
+                                onChange={(e) => setEventFormat(e.target.value)}
+                            >
+                                <option value="All">All Formats</option>
+                                <option value="Workshop">Workshop</option>
+                                <option value="Competition">Competition</option>
+                            </select>
+
+                            <select
+                                value={eventState}
+                                onChange={(e) => setEventState(e.target.value)}
+                            >
+                                <option value="All">All Event States</option>
+                                <option value="Upcoming">Upcoming</option>
+                                <option value="Open">Open</option>
+                                <option value="Closed">Closed</option>
+                                <option value="Draft">Draft</option>
+                            </select>
+
+                        </div>
+
+                        {eventsLoading ? (
+                            <div className="admin-loading">
+                                Loading festival events...
+                            </div>
+                        ) : eventsError ? (
+                            <div className="admin-error">{eventsError}</div>
+                        ) : filteredEvents.length === 0 ? (
+                            <div className="admin-empty">
+                                <span>📭</span>
+                                <h3>No Events Found</h3>
+                                <p>
+                                    No events match your current search
+                                    or filter settings.
+                                </p>
+                            </div>
+                        ) : (
+                            <div className="admin-events-table-wrapper">
+                                <table className="admin-events-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Event</th>
+                                            <th>Organizer</th>
+                                            <th>Format</th>
+                                            <th>Fee</th>
+                                            <th>Capacity</th>
+                                            <th>Status</th>
+                                        </tr>
+                                    </thead>
+
+                                    <tbody>
+                                        {filteredEvents.map(event => (
+                                            <tr key={event._id}>
+                                                <td>
+                                                    <div className="admin-event-name">
+                                                        <strong>{event.title}</strong>
+                                                        <span>{event.code}</span>
+                                                    </div>
+                                                </td>
+
+                                                <td>
+                                                    <div className="admin-event-organizer">
+                                                        <strong>
+                                                            {event.organizer?.name || 'Unknown'}
+                                                        </strong>
+                                                        <span>
+                                                            {event.organizer?.email || 'Not available'}
+                                                        </span>
+                                                    </div>
+                                                </td>
+
+                                                <td>{event.format}</td>
+
+                                                <td>
+                                                    PKR {event.fee}
+                                                </td>
+
+                                                <td>{event.capacity}</td>
+
+                                                <td>
+                                                    <span className={`admin-event-status ${getEventState(event).toLowerCase()}`}>
+                                                        {getEventState(event)}
+                                                    </span>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+
+                        <p className="admin-filter-count">
+                            Showing {filteredEvents.length} of {events.length} events
+                        </p>
+
+                    </section>
+
+                    {/* QUICK MANAGEMENT LINKS */}
+
+                    <section className="admin-quick-links">
+                        <div className="admin-section-heading">
+                            <span>QUICK ACCESS</span>
+                            <h2>Management Tools</h2>
+                            <p>
+                                Access your main administration sections.
+                            </p>
+                        </div>
+
+                        <div className="admin-quick-grid">
+                            <Link to="/admin/users" className="admin-quick-card">
+                                <span>👥</span>
+                                <div>
+                                    <h3>User Management</h3>
+                                    <p>Create and manage organizer and judge accounts.</p>
+                                </div>
+                                <strong>→</strong>
+                            </Link>
+                        </div>
+                    </section>
+
+                    {/* FESTIVAL CLOCK */}
+
+                    <section className="admin-account admin-clock-section">
+                        <div className="admin-section-heading">
+                            <span>TIME CONTROL</span>
+                            <h2>Festival Clock</h2>
+                            <p>
+                                Monitor and manually advance the simulated
+                                festival date and time.
+                            </p>
+                        </div>
+
+                        <div className="admin-clock-display">
+                            <span>Current Festival Time</span>
+
+                            <strong>
+                                {dashboard?.festivalClock
+                                    ? new Date(dashboard.festivalClock)
+                                        .toLocaleString('en-PK', {
+                                            timeZone: 'Asia/Karachi',
+                                            dateStyle: 'medium',
+                                            timeStyle: 'short'
+                                        })
+                                    : 'Not available'}
+                            </strong>
+
+                            <span className="admin-clock-note">
+                                Pakistan Standard Time (PKT)
+                            </span>
+                        </div>
+
+                        <form
+                            className="admin-clock-form"
+                            onSubmit={handleAdvanceClock}
+                        >
+                            <label htmlFor="festivalClockInput">
+                                Advance Festival Date & Time
+                            </label>
+
+                            <input
+                                id="festivalClockInput"
+                                type="datetime-local"
+                                step="60"
+                                value={clockInput}
+                                onChange={(e) => setClockInput(e.target.value)}
+                                required
+                            />
+
+                            {clockError && (
+                                <p className="form-error">{clockError}</p>
+                            )}
+
+                            {clockMessage && (
+                                <p className="form-success">{clockMessage}</p>
+                            )}
+
+                            <button
+                                type="submit"
+                                className="admin-save-button"
+                                disabled={clockSubmitting}
+                            >
+                                {clockSubmitting
+                                    ? 'Advancing Clock...'
+                                    : 'Advance Festival Clock'}
+                            </button>
+                        </form>
+                    </section>
+
                     {/* FESTIVAL CONFIGURATION */}
 
                     <section className="admin-account admin-config-section">
+
                         <div className="admin-section-heading">
                             <span>FESTIVAL SETTINGS</span>
                             <h2>Festival Configuration</h2>
@@ -437,6 +678,7 @@ function AdminDashboard() {
                                 </div>
 
                                 <div className="admin-config-date-grid">
+
                                     <div className="admin-form-group">
                                         <label htmlFor="startDate">
                                             Festival Start Date
@@ -472,6 +714,7 @@ function AdminDashboard() {
                                             </p>
                                         )}
                                     </div>
+
                                 </div>
 
                                 <p className="admin-config-hint">
@@ -480,15 +723,11 @@ function AdminDashboard() {
                                 </p>
 
                                 {configError && (
-                                    <p className="form-error">
-                                        {configError}
-                                    </p>
+                                    <p className="form-error">{configError}</p>
                                 )}
 
                                 {configMessage && (
-                                    <p className="form-success">
-                                        {configMessage}
-                                    </p>
+                                    <p className="form-success">{configMessage}</p>
                                 )}
 
                                 <button
@@ -529,6 +768,11 @@ function AdminDashboard() {
                             <div>
                                 <span>Role</span>
                                 <strong>{user?.role || 'Administrator'}</strong>
+                            </div>
+
+                            <div>
+                                <span>Administrators</span>
+                                <strong>{adminCount}</strong>
                             </div>
                         </div>
                     </section>

@@ -22,6 +22,20 @@ export const getAdminDashboard = async () => {
     return response.data;
 };
 
+// Get All Festival Events
+export const getAdminEvents = async () => {
+    const response = await axios.get(
+        `${BASE_URL}/admin/events`,
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};
+
 // Get All Users
 export const getUsers = async () => {
     const response = await axios.get(

@@ -9,6 +9,7 @@ import getUsers from "../controllers/adminControllers/getUsersController.js";
 import searchUsers from "../controllers/adminControllers/searchUsersController.js";
 import filterUsers from "../controllers/adminControllers/filterUsersController.js";
 import getAdminDashboard from "../controllers/adminControllers/adminDashboardController.js";
+import getAllEvents from "../controllers/adminControllers/getAllEventsController.js";
 
 const router = express.Router();
 
@@ -18,6 +19,9 @@ router.use(roleMiddleware("Admin"));
 
 // Dashboard statistics
 router.get("/dashboard", getAdminDashboard);
+
+// Event management
+router.get("/events", getAllEvents);
 
 // User management
 router.post("/users", createUser);
