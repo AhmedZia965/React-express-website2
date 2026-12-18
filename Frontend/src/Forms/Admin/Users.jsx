@@ -1,4 +1,4 @@
- 
+
 import { useState, useEffect, useCallback } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
@@ -56,6 +56,8 @@ function Users() {
     const [roleFilter, setRoleFilter] = useState('All');
 
     const [users, setUsers] = useState([]);
+    const [allUsers, setAllUsers] = useState([]);
+
     const [isLoading, setIsLoading] = useState(true);
     const [listError, setListError] = useState('');
 
@@ -115,6 +117,16 @@ function Users() {
         }
     }, [search, roleFilter]);
 
+    // Fetch all users for overall statistics
+    const fetchAllUsers = useCallback(async () => {
+        try {
+            const response = await getUsers();
+            setAllUsers(response.users || []);
+        } catch (error) {
+            console.error('Failed to load user statistics:', error);
+        }
+    }, []);
+
     useEffect(() => {
         const delaySearch = setTimeout(() => {
             fetchUsers();
@@ -122,6 +134,11 @@ function Users() {
 
         return () => clearTimeout(delaySearch);
     }, [fetchUsers]);
+
+    // Fetch overall user statistics
+    useEffect(() => {
+        fetchAllUsers();
+    }, [fetchAllUsers]);
 
     // Create Organizer or Judge account
     const onSubmit = async (data) => {
@@ -139,7 +156,10 @@ function Users() {
 
             reset();
 
-            await fetchUsers();
+            await Promise.all([
+                fetchUsers(),
+                fetchAllUsers()
+            ]);
 
         } catch (error) {
             setMessage(
@@ -151,20 +171,20 @@ function Users() {
         }
     };
 
-    // User statistics
-    const organizerCount = users.filter(
+    // User statistics from all registered accounts
+    const organizerCount = allUsers.filter(
         user => user.role === 'Organizer'
     ).length;
 
-    const participantCount = users.filter(
+    const participantCount = allUsers.filter(
         user => user.role === 'Participant'
     ).length;
 
-    const judgeCount = users.filter(
+    const judgeCount = allUsers.filter(
         user => user.role === 'Judge'
     ).length;
 
-    const adminCount = users.filter(
+    const adminCount = allUsers.filter(
         user => user.role === 'Admin'
     ).length;
 
@@ -211,7 +231,7 @@ function Users() {
                         <span className="users-stat-icon">👥</span>
                         <div>
                             <p>Total Users</p>
-                            <h2>{users.length}</h2>
+                            <h2>{allUsers.length}</h2>
                         </div>
                     </div>
 

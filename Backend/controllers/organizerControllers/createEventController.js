@@ -79,7 +79,6 @@ const createEvent = async (req, res) => {
             });
         }
 
-        // Get configured festival dates
         const festival = await Festival.findOne();
 
         if (!festival) {
@@ -89,22 +88,30 @@ const createEvent = async (req, res) => {
             });
         }
 
-        // Compare calendar dates in PKT
+        // Get festival calendar dates in Pakistan time.
         const festivalStartDay = getPKTDate(festival.startDate);
         const festivalEndDay = getPKTDate(festival.endDate);
 
-        const eventOpeningDay = getPKTDate(opening);
-        const eventClosingDay = getPKTDate(closing);
+        // Build exact festival boundaries in Pakistan time.
+        const festivalStart = new Date(
+            `${festivalStartDay}T00:00:00+05:00`
+        );
+
+        const festivalEndExclusive = new Date(
+            `${festivalEndDay}T00:00:00+05:00`
+        );
+
+        festivalEndExclusive.setUTCDate(
+            festivalEndExclusive.getUTCDate() + 1
+        );
 
         if (
-            eventOpeningDay < festivalStartDay ||
-            eventOpeningDay > festivalEndDay ||
-            eventClosingDay < festivalStartDay ||
-            eventClosingDay > festivalEndDay
+            opening < festivalStart ||
+            closing > festivalEndExclusive
         ) {
             return res.status(400).json({
                 success: false,
-                message: "Event dates must fall within the three-day festival period."
+                message: "Event opening and closing times must fall within the festival period."
             });
         }
 

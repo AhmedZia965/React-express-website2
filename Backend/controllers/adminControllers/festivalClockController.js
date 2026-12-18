@@ -1,5 +1,7 @@
 
+import mongoose from "mongoose";
 import Festival from "../../models/Festival.js";
+import processFestivalClock from "./processFestivalClockController.js";
 
 const getFestivalClock = async (req, res) => {
     try {
@@ -28,65 +30,100 @@ const getFestivalClock = async (req, res) => {
 };
 
 const advanceFestivalClock = async (req, res) => {
+    const { festivalClock } = req.body;
+
+    if (!festivalClock) {
+        return res.status(400).json({
+            success: false,
+            message: "Please provide the new festival clock time."
+        });
+    }
+
+    const newClock = new Date(festivalClock);
+
+    if (Number.isNaN(newClock.getTime())) {
+        return res.status(400).json({
+            success: false,
+            message: "Invalid festival clock time."
+        });
+    }
+
+    if (newClock.getSeconds() !== 0 || newClock.getMilliseconds() !== 0) {
+        return res.status(400).json({
+            success: false,
+            message: "Festival clock must use minute precision."
+        });
+    }
+
+    const session = await mongoose.startSession();
+
     try {
-        const { festivalClock } = req.body;
+        let processingResult;
 
-        if (!festivalClock) {
-            return res.status(400).json({
-                success: false,
-                message: "Please provide the new festival clock time."
-            });
-        }
+        await session.withTransaction(async () => {
+            const festival = await Festival.findOne().session(session);
 
-        const newClock = new Date(festivalClock);
+            if (!festival) {
+                const error = new Error("Festival has not been configured.");
+                error.statusCode = 404;
+                throw error;
+            }
 
-        if (Number.isNaN(newClock.getTime())) {
-            return res.status(400).json({
-                success: false,
-                message: "Invalid festival clock time."
-            });
-        }
+            const oldClock = festival.festivalClock;
 
-        if (newClock.getSeconds() !== 0 || newClock.getMilliseconds() !== 0) {
-            return res.status(400).json({
-                success: false,
-                message: "Festival clock must use minute precision."
-            });
-        }
+            // The clock cannot move beyond the final festival day.
+            const festivalEndExclusive = new Date(festival.endDate);
+            festivalEndExclusive.setUTCDate(
+                festivalEndExclusive.getUTCDate() + 1
+            );
 
-        const festival = await Festival.findOne();
+            if (newClock >= festivalEndExclusive) {
+                const error = new Error(
+                    "Festival clock cannot advance beyond the festival end date."
+                );
+                error.statusCode = 400;
+                throw error;
+            }
 
-        if (!festival) {
-            return res.status(404).json({
-                success: false,
-                message: "Festival has not been configured."
-            });
-        }
+            if (newClock <= oldClock) {
+                const error = new Error(
+                    "Festival clock can only move forward."
+                );
+                error.statusCode = 400;
+                throw error;
+            }
 
-        if (newClock <= festival.festivalClock) {
-            return res.status(400).json({
-                success: false,
-                message: "Festival clock can only move forward."
-            });
-        }
+            // Process every event closing time crossed by this advance.
+            processingResult = await processFestivalClock(
+                oldClock,
+                newClock,
+                session
+            );
 
-        festival.festivalClock = newClock;
-
-        await festival.save();
+            // Update the clock only after processing succeeds.
+            festival.festivalClock = newClock;
+            await festival.save({ session });
+        });
 
         return res.status(200).json({
             success: true,
             message: "Festival clock advanced successfully.",
-            festivalClock: festival.festivalClock
+            festivalClock: newClock,
+            processing: processingResult
         });
 
     } catch (error) {
         console.error("Advance festival clock error:", error);
 
-        return res.status(500).json({
+        return res.status(error.statusCode || 500).json({
             success: false,
-            message: "Failed to advance festival clock."
+            message: error.statusCode
+                ? error.message
+                : "Failed to advance festival clock."
         });
+
+    } finally {
+        await session.endSession();
     }
 };
 

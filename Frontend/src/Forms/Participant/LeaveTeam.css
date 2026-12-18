@@ -1,0 +1,171 @@
+
+.leave-team-page {
+    min-height: 75vh;
+    padding: 50px 7%;
+    background: var(--bg-primary);
+}
+
+.leave-team-container {
+    max-width: 750px;
+    margin: 0 auto;
+}
+
+.leave-team-header {
+    margin-bottom: 30px;
+}
+
+.leave-team-header h1 {
+    color: var(--text-primary);
+    font-size: 30px;
+    margin-bottom: 10px;
+}
+
+.leave-team-header p {
+    color: var(--text-secondary);
+    line-height: 1.6;
+}
+
+.leave-team-form,
+.leave-team-empty {
+    padding: 30px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 16px;
+}
+
+.leave-team-field {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 25px;
+}
+
+.leave-team-field label {
+    color: var(--text-primary);
+    font-weight: 600;
+}
+
+.leave-team-field select {
+    width: 100%;
+    padding: 13px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    font-size: 15px;
+    outline: none;
+}
+
+.leave-team-field select:focus {
+    border-color: var(--accent-primary);
+}
+
+.leave-team-warning {
+    padding: 18px;
+    margin-bottom: 20px;
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    background: var(--bg-secondary);
+}
+
+.leave-team-warning strong {
+    display: block;
+    color: var(--text-primary);
+    margin-bottom: 8px;
+}
+
+.leave-team-warning p {
+    color: var(--text-secondary);
+    font-size: 14px;
+    line-height: 1.6;
+    margin-bottom: 8px;
+}
+
+.leave-team-confirm {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.leave-team-confirm input {
+    margin-top: 4px;
+    accent-color: var(--accent-primary);
+}
+
+.leave-team-confirm label {
+    color: var(--text-primary);
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.leave-team-form button {
+    width: 100%;
+    padding: 14px;
+    margin-top: 15px;
+    border: none;
+    border-radius: 8px;
+    background: var(--accent-primary);
+    color: white;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s ease;
+}
+
+.leave-team-form button:hover:not(:disabled) {
+    background: var(--accent-hover);
+}
+
+.leave-team-form button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.leave-team-message {
+    padding: 14px 18px;
+    margin-bottom: 20px;
+    border-radius: 8px;
+    line-height: 1.5;
+}
+
+.leave-team-message.error {
+    background: rgba(220, 38, 38, 0.1);
+    color: #dc2626;
+}
+
+.leave-team-message.success {
+    background: rgba(5, 150, 105, 0.1);
+    color: #059669;
+}
+
+.leave-team-error {
+    color: #dc2626;
+    font-size: 13px;
+}
+
+.leave-team-empty {
+    text-align: center;
+    color: var(--text-secondary);
+    line-height: 1.6;
+}
+
+.leave-team-empty h3 {
+    color: var(--text-primary);
+    margin-bottom: 10px;
+}
+
+@media (max-width: 600px) {
+    .leave-team-page {
+        padding: 30px 5%;
+    }
+
+    .leave-team-form,
+    .leave-team-empty {
+        padding: 20px;
+    }
+
+    .leave-team-header h1 {
+        font-size: 25px;
+    }
+}

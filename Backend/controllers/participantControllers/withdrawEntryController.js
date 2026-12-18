@@ -1,0 +1,166 @@
+
+import mongoose from "mongoose";
+
+import EventRegistration from "../../models/EventRegistration.js";
+import Event from "../../models/Event.js";
+import Festival from "../../models/Festival.js";
+import Notification from "../../models/Notification.js";
+
+import settleWaitingLists from "../../utils/settleWaitingLists.js";
+
+const withdrawEntry = async (req, res) => {
+    const session = await mongoose.startSession();
+
+    try {
+        const { registrationId } = req.params;
+
+        if (!mongoose.Types.ObjectId.isValid(registrationId)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid registration ID."
+            });
+        }
+
+        let responseData;
+
+        await session.withTransaction(async () => {
+            const entry = await EventRegistration.findById(
+                registrationId
+            ).session(session);
+
+            if (!entry) {
+                throw new Error("Registration not found.");
+            }
+
+            if (!["Confirmed", "Waiting"].includes(entry.status)) {
+                throw new Error(
+                    "This registration cannot be withdrawn."
+                );
+            }
+
+            const isIndividual =
+                entry.entryType === "Individual" &&
+                entry.participant?.toString() === req.user._id.toString();
+
+            const isTeamCaptain =
+                entry.entryType === "Team" &&
+                entry.captain?.toString() === req.user._id.toString();
+
+            if (!isIndividual && !isTeamCaptain) {
+                throw new Error(
+                    "Only the participant or team captain can withdraw this entry."
+                );
+            }
+
+            // Lock the event before changing its registration capacity.
+            const eventLock = await Event.updateOne(
+                { _id: entry.event },
+                { $inc: { registrationVersion: 1 } },
+                { session }
+            );
+
+            if (eventLock.matchedCount !== 1) {
+                throw new Error("Event not found.");
+            }
+
+            const event = await Event.findById(entry.event).session(session);
+
+            if (!event) {
+                throw new Error("Event not found.");
+            }
+
+            const festival = await Festival.findOne().session(session);
+
+            if (!festival) {
+                throw new Error("Festival has not been configured.");
+            }
+
+            const currentTime = festival.festivalClock;
+
+            if (
+                currentTime < event.openingTime ||
+                currentTime >= event.closingTime
+            ) {
+                throw new Error(
+                    "Registration withdrawal is not allowed at this time."
+                );
+            }
+
+            const previousStatus = entry.status;
+
+            entry.status = "Withdrawn";
+            entry.withdrawnAt = currentTime;
+
+            if (entry.entryType === "Team") {
+                entry.rosterLocked = false;
+            }
+
+            await entry.save({ session });
+
+            const recipients = entry.entryType === "Team"
+                ? [
+                    ...new Set(
+                        entry.members.map(member =>
+                            member.participant.toString()
+                        )
+                    )
+                ]
+                : [entry.participant.toString()];
+
+            const notifications = recipients.map(recipient => ({
+                recipient,
+                actor: req.user._id,
+                event: event._id,
+                entry: entry._id,
+                eventCode: event.code,
+                teamName: entry.teamName,
+                action: "EntryWithdrawn",
+                title: "Registration withdrawn",
+                message: entry.entryType === "Team"
+                    ? `The entry for team ${entry.teamName} has been withdrawn from ${event.title}.`
+                    : `Your registration for ${event.title} has been withdrawn.`,
+                occurredAt: currentTime,
+                notificationKey:
+                    `${entry._id}:EntryWithdrawn:${recipient}`
+            }));
+
+            if (notifications.length > 0) {
+                await Notification.create(notifications, { session });
+            }
+
+            // Fill vacancies across all events that are still open.
+            const settlementResult = await settleWaitingLists(
+                currentTime,
+                session
+            );
+
+            responseData = {
+                registrationId: entry._id,
+                eventCode: event.code,
+                previousStatus,
+                status: entry.status,
+                withdrawnAt: entry.withdrawnAt,
+                promotedCount: settlementResult.promotedCount
+            };
+        });
+
+        return res.status(200).json({
+            success: true,
+            message: "Registration withdrawn successfully.",
+            registration: responseData
+        });
+
+    } catch (error) {
+        console.error("Withdraw entry error:", error);
+
+        return res.status(400).json({
+            success: false,
+            message: error.message || "Failed to withdraw registration."
+        });
+
+    } finally {
+        await session.endSession();
+    }
+};
+
+export default withdrawEntry;

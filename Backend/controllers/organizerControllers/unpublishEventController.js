@@ -1,5 +1,6 @@
 
 import Event from "../../models/Event.js";
+import Festival from "../../models/Festival.js";
 
 const unpublishEvent = async (req, res) => {
     try {
@@ -22,9 +23,18 @@ const unpublishEvent = async (req, res) => {
             });
         }
 
-        const now = new Date();
+        const festival = await Festival.findOne();
 
-        if (now >= event.openingTime) {
+        if (!festival) {
+            return res.status(400).json({
+                success: false,
+                message: "Festival has not been configured."
+            });
+        }
+
+        const currentTime = festival.festivalClock;
+
+        if (currentTime >= event.openingTime) {
             return res.status(400).json({
                 success: false,
                 message: "An event cannot be unpublished after it opens."

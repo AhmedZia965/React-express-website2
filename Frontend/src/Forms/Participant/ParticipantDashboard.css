@@ -83,7 +83,7 @@
 
 .participant-dashboard-grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 22px;
     margin-bottom: 35px;
 }
@@ -180,6 +180,12 @@
 
 /* RESPONSIVE DESIGN */
 
+@media (max-width: 900px) {
+    .participant-dashboard-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
 @media (max-width: 750px) {
     .participant-dashboard {
         padding: 40px 5% 60px;
@@ -223,7 +229,7 @@
     }
 }
 
-
+/* LOGOUT BUTTON */
 
 .participant-logout-button {
     margin-top: 18px;

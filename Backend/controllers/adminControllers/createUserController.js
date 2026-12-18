@@ -33,10 +33,13 @@ const createUser = async (req, res) => {
             });
         }
 
-        if (typeof password !== "string" || password.length < 8) {
+        if (
+            typeof password !== "string" ||
+            password.trim().length < 8
+        ) {
             return res.status(400).json({
                 success: false,
-                message: "Password must contain at least 8 characters."
+                message: "Password must contain at least 8 non-space characters."
             });
         }
 

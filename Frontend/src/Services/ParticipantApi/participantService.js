@@ -3,7 +3,10 @@ import axios from "axios";
 
 const BASE_URL = "https://react-express-website2.onrender.com/api";
 
-const getToken = () => localStorage.getItem("token");
+// Get Authentication Token
+const getToken = () => {
+    return localStorage.getItem("token");
+};
 
 // Register Participant
 export const registerParticipant = async (userData) => {
@@ -44,6 +47,20 @@ export const updateParticipantProfile = async (profileData) => {
     const response = await axios.put(
         `${BASE_URL}/participant/profile`,
         profileData,
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};
+
+// Get My Registered Events
+export const getMyRegistrations = async () => {
+    const response = await axios.get(
+        `${BASE_URL}/participant/registrations`,
         {
             headers: {
                 Authorization: `Bearer ${getToken()}`

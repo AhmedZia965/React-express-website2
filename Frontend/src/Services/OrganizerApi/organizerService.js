@@ -82,6 +82,53 @@ export const unpublishEvent = async (eventId) => {
     return response.data;
 };
 
+// Get Event Entries
+export const getEventEntries = async (eventId) => {
+    const response = await axios.get(
+        `${BASE_URL}/organizer/events/${eventId}/entries`,
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};
+
+// Get Event Waiting List
+export const getEventWaitingList = async (eventId) => {
+    const response = await axios.get(
+        `${BASE_URL}/organizer/events/${eventId}/waiting-list`,
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};
+
+// Withdraw Entry as Organizer
+export const withdrawEntryOrganizer = async (
+    eventId,
+    registrationId,
+    reason
+) => {
+    const response = await axios.put(
+        `${BASE_URL}/organizer/events/${eventId}/entries/${registrationId}/withdraw`,
+        { reason },
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};
+
 // Get Public Home / Festival Information
 export const getHomeData = async () => {
     const response = await axios.get(`${BASE_URL}/events/home`);

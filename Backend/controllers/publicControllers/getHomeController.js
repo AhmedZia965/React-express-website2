@@ -31,7 +31,7 @@ const getHome = async (req, res) => {
                     return closingDifference;
                 }
 
-                return b.code.localeCompare(a.code);
+                return a.code.localeCompare(b.code);
             })
             .slice(0, 3)
             .map(event => ({

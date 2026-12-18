@@ -37,7 +37,12 @@ function OrganizerDashboard() {
                 const response = await getOrganizerEvents();
 
                 if (response.success) {
-                    setEvents(response.events);
+                    setEvents(response.events || []);
+                } else {
+                    setError(
+                        response.message ||
+                        'Failed to load event statistics.'
+                    );
                 }
             } catch (error) {
                 setError(
@@ -62,6 +67,11 @@ function OrganizerDashboard() {
 
                 if (response.success) {
                     setFestival(response.home);
+                } else {
+                    setFestivalError(
+                        response.message ||
+                        'Failed to load festival information.'
+                    );
                 }
             } catch (error) {
                 setFestivalError(

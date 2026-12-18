@@ -1,5 +1,5 @@
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -47,12 +47,29 @@ const eventSchema = z.object({
         .max(5000, 'Maximum fee is PKR 5000.'),
 
     openingTime: z.string()
-        .min(1, 'Opening time is required.'),
+        .min(1, 'Opening time is required.')
+        .regex(
+            /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/,
+            'Please enter a valid opening date and time.'
+        ),
 
     closingTime: z.string()
         .min(1, 'Closing time is required.')
+        .regex(
+            /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/,
+            'Please enter a valid closing date and time.'
+        )
 }).refine(
-    data => new Date(data.closingTime) > new Date(data.openingTime),
+    data => {
+        const opening = new Date(`${data.openingTime}:00+05:00`);
+        const closing = new Date(`${data.closingTime}:00+05:00`);
+
+        return (
+            !Number.isNaN(opening.getTime()) &&
+            !Number.isNaN(closing.getTime()) &&
+            closing > opening
+        );
+    },
     {
         message: 'Closing time must be after opening time.',
         path: ['closingTime']
@@ -89,14 +106,19 @@ function ManageEvents() {
     });
 
     // Fetch Organizer Events
-    const fetchEvents = async () => {
+    const fetchEvents = useCallback(async () => {
         try {
             setLoading(true);
 
             const response = await getOrganizerEvents();
 
             if (response.success) {
-                setEvents(response.events);
+                setEvents(response.events || []);
+            } else {
+                setMessage(
+                    response.message || 'Failed to load events.'
+                );
+                setMessageType('error');
             }
         } catch (error) {
             setMessage(
@@ -107,11 +129,11 @@ function ManageEvents() {
         } finally {
             setLoading(false);
         }
-    };
+    }, []);
 
     useEffect(() => {
         fetchEvents();
-    }, []);
+    }, [fetchEvents]);
 
     // Create Event
     const onSubmit = async (data) => {
@@ -124,18 +146,32 @@ function ManageEvents() {
                 code: data.code.trim().toUpperCase(),
                 title: data.title.trim(),
                 description: data.description.trim(),
-                openingTime: new Date(data.openingTime).toISOString(),
-                closingTime: new Date(data.closingTime).toISOString()
+
+                // Convert Pakistan Standard Time to UTC
+                openingTime: new Date(
+                    `${data.openingTime}:00+05:00`
+                ).toISOString(),
+
+                closingTime: new Date(
+                    `${data.closingTime}:00+05:00`
+                ).toISOString()
             });
 
             if (response.success) {
-                setMessage(response.message);
+                setMessage(
+                    response.message || 'Event created successfully.'
+                );
                 setMessageType('success');
 
                 reset();
                 setShowForm(false);
 
                 await fetchEvents();
+            } else {
+                setMessage(
+                    response.message || 'Failed to create event.'
+                );
+                setMessageType('error');
             }
         } catch (error) {
             setMessage(
@@ -163,6 +199,11 @@ function ManageEvents() {
                 setMessageType('success');
 
                 await fetchEvents();
+            } else {
+                setMessage(
+                    response.message || 'Failed to publish event.'
+                );
+                setMessageType('error');
             }
         } catch (error) {
             setMessage(
@@ -190,6 +231,11 @@ function ManageEvents() {
                 setMessageType('success');
 
                 await fetchEvents();
+            } else {
+                setMessage(
+                    response.message || 'Failed to unpublish event.'
+                );
+                setMessageType('error');
             }
         } catch (error) {
             setMessage(
@@ -227,6 +273,7 @@ function ManageEvents() {
                         type="button"
                         className="create-event-button"
                         onClick={() => setShowForm(!showForm)}
+                        disabled={submitting}
                     >
                         {showForm ? 'Close Form' : '+ Create Event'}
                     </button>
@@ -239,6 +286,7 @@ function ManageEvents() {
 
                         <p>
                             Fill in the details below to create a new draft event.
+                            All event times use Pakistan Standard Time (PKT).
                         </p>
 
                         <form onSubmit={handleSubmit(onSubmit)}>
@@ -330,7 +378,7 @@ function ManageEvents() {
                                 </div>
 
                                 <div className="event-form-group">
-                                    <label>Opening Date & Time</label>
+                                    <label>Opening Date & Time (PKT)</label>
 
                                     <input
                                         type="datetime-local"
@@ -345,7 +393,7 @@ function ManageEvents() {
                                 </div>
 
                                 <div className="event-form-group">
-                                    <label>Closing Date & Time</label>
+                                    <label>Closing Date & Time (PKT)</label>
 
                                     <input
                                         type="datetime-local"
@@ -458,16 +506,22 @@ function ManageEvents() {
 
                                     <p>
                                         <strong>Opening:</strong>{' '}
-                                        {new Date(event.openingTime).toLocaleString('en-PK', {
-                                            timeZone: 'Asia/Karachi'
-                                        })}
+                                        {new Date(event.openingTime).toLocaleString(
+                                            'en-PK',
+                                            {
+                                                timeZone: 'Asia/Karachi'
+                                            }
+                                        )}
                                     </p>
 
                                     <p>
                                         <strong>Closing:</strong>{' '}
-                                        {new Date(event.closingTime).toLocaleString('en-PK', {
-                                            timeZone: 'Asia/Karachi'
-                                        })}
+                                        {new Date(event.closingTime).toLocaleString(
+                                            'en-PK',
+                                            {
+                                                timeZone: 'Asia/Karachi'
+                                            }
+                                        )}
                                     </p>
 
                                     <span
@@ -486,7 +540,7 @@ function ManageEvents() {
                                                 type="button"
                                                 className="publish-event-button"
                                                 onClick={() => handlePublish(event._id)}
-                                                disabled={updatingEventId === event._id}
+                                                disabled={updatingEventId !== null}
                                             >
                                                 {updatingEventId === event._id
                                                     ? 'Processing...'
@@ -497,7 +551,7 @@ function ManageEvents() {
                                                 type="button"
                                                 className="unpublish-event-button"
                                                 onClick={() => handleUnpublish(event._id)}
-                                                disabled={updatingEventId === event._id}
+                                                disabled={updatingEventId !== null}
                                             >
                                                 {updatingEventId === event._id
                                                     ? 'Processing...'

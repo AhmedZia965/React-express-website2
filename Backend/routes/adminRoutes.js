@@ -11,6 +11,11 @@ import filterUsers from "../controllers/adminControllers/filterUsersController.j
 import getAdminDashboard from "../controllers/adminControllers/adminDashboardController.js";
 import getAllEvents from "../controllers/adminControllers/getAllEventsController.js";
 
+import {
+    getFestivalClock,
+    advanceFestivalClock
+} from "../controllers/adminControllers/festivalClockController.js";
+
 const router = express.Router();
 
 // Router-level protection
@@ -28,5 +33,9 @@ router.post("/users", createUser);
 router.get("/users", getUsers);
 router.get("/users/search", searchUsers);
 router.get("/users/filter", filterUsers);
+
+// Festival Clock
+router.get("/festival-clock", getFestivalClock);
+router.put("/festival-clock", advanceFestivalClock);
 
 export default router;

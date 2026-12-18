@@ -5,6 +5,7 @@ import axios from 'axios';
 
 import Navbar from '../LandingPage/Navbar';
 import Footer from '../LandingPage/Footer';
+import WorkshopRegistration from '../Participant/WorkshopRegistration';
 
 import './EventDetails.css';
 
@@ -71,49 +72,60 @@ function EventDetails() {
                             </Link>
                         </section>
                     ) : event ? (
-                        <section className="event-details-card">
+                        <>
+                            <section className="event-details-card">
 
-                            <div>
-                                <span>{event.code}</span>
-                                <span>{event.format}</span>
-                                <span>{event.state}</span>
-                            </div>
+                                <div>
+                                    <span>{event.code}</span>
+                                    <span>{event.format}</span>
+                                    <span>{event.state}</span>
+                                </div>
 
-                            <h1>{event.title}</h1>
+                                <h1>{event.title}</h1>
 
-                            <p>{event.description}</p>
+                                <p>{event.description}</p>
 
-                            <div>
-                                <h3>Event Information</h3>
+                                <div>
+                                    <h3>Event Information</h3>
 
-                                <p>
-                                    <strong>Organizer:</strong> {event.organizer}
-                                </p>
+                                    <p>
+                                        <strong>Organizer:</strong> {event.organizer}
+                                    </p>
 
-                                <p>
-                                    <strong>Capacity:</strong> {event.capacity}
-                                </p>
+                                    <p>
+                                        <strong>Capacity:</strong> {event.capacity}
+                                    </p>
 
-                                <p>
-                                    <strong>Registration Fee:</strong> PKR {event.fee}
-                                </p>
+                                    <p>
+                                        <strong>Registration Fee:</strong>{' '}
+                                        {event.fee === 0 ? 'Free' : `PKR ${event.fee}`}
+                                    </p>
 
-                                <p>
-                                    <strong>Opening Time:</strong>{' '}
-                                    {new Date(event.openingTime).toLocaleString()}
-                                </p>
+                                    <p>
+                                        <strong>Opening Time:</strong>{' '}
+                                        {new Date(event.openingTime).toLocaleString('en-PK', {
+                                            timeZone: 'Asia/Karachi'
+                                        })}
+                                    </p>
 
-                                <p>
-                                    <strong>Closing Time:</strong>{' '}
-                                    {new Date(event.closingTime).toLocaleString()}
-                                </p>
-                            </div>
+                                    <p>
+                                        <strong>Closing Time:</strong>{' '}
+                                        {new Date(event.closingTime).toLocaleString('en-PK', {
+                                            timeZone: 'Asia/Karachi'
+                                        })}
+                                    </p>
+                                </div>
 
-                            <Link to="/events" className="back-events-button">
-                                Back to Events
-                            </Link>
+                                <Link to="/events" className="back-events-button">
+                                    Back to Events
+                                </Link>
 
-                        </section>
+                            </section>
+
+                            {event.format === 'Workshop' && (
+                                <WorkshopRegistration event={event} />
+                            )}
+                        </>
                     ) : null}
 
                 </div>

@@ -8,7 +8,8 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useAuth } from '../../Context/AuthContext';
 import {
     getParticipantProfile,
-    updateParticipantProfile
+    updateParticipantProfile,
+    getMyRegistrations
 } from '../../Services/ParticipantApi/participantService';
 
 import Navbar from '../LandingPage/Navbar';
@@ -29,7 +30,7 @@ const profileSchema = z.object({
         .string()
         .trim()
         .min(2, 'University name must contain at least 2 characters.')
-        .max(100, 'University name cannot exceed 100 characters.'),
+        .max(100, 'University name cannot exceed 100 characters.')
 });
 
 function MyProfile() {
@@ -39,6 +40,12 @@ function MyProfile() {
     const [successMessage, setSuccessMessage] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isLoading, setIsLoading] = useState(true);
+
+    // REGISTERED EVENTS STATE
+
+    const [registrations, setRegistrations] = useState([]);
+    const [registrationsLoading, setRegistrationsLoading] = useState(true);
+    const [registrationsError, setRegistrationsError] = useState('');
 
     const {
         register,
@@ -50,8 +57,8 @@ function MyProfile() {
         mode: 'onBlur',
         defaultValues: {
             name: user?.name || '',
-            university: user?.university || '',
-        },
+            university: user?.university || ''
+        }
     });
 
     // FETCH LATEST PROFILE
@@ -71,7 +78,7 @@ function MyProfile() {
 
                     reset({
                         name: profile.name || '',
-                        university: profile.university || '',
+                        university: profile.university || ''
                     });
                 }
             } catch (error) {
@@ -86,6 +93,32 @@ function MyProfile() {
 
         fetchProfile();
     }, [reset, updateUser]);
+
+    // FETCH REGISTERED EVENTS
+
+    useEffect(() => {
+        const fetchRegistrations = async () => {
+            try {
+                setRegistrationsLoading(true);
+                setRegistrationsError('');
+
+                const response = await getMyRegistrations();
+
+                if (response.success) {
+                    setRegistrations(response.registrations || []);
+                }
+            } catch (error) {
+                setRegistrationsError(
+                    error.response?.data?.message ||
+                    'Unable to load your registered events.'
+                );
+            } finally {
+                setRegistrationsLoading(false);
+            }
+        };
+
+        fetchRegistrations();
+    }, []);
 
     // SAVE PROFILE
 
@@ -104,7 +137,7 @@ function MyProfile() {
 
                 reset({
                     name: profile.name || data.name,
-                    university: profile.university || data.university,
+                    university: profile.university || data.university
                 });
 
                 setSuccessMessage(
@@ -119,6 +152,17 @@ function MyProfile() {
         } finally {
             setIsSubmitting(false);
         }
+    };
+
+    // FORMAT DATE
+
+    const formatDate = (date) => {
+        if (!date) return 'Not available';
+
+        return new Date(date).toLocaleString('en-PK', {
+            dateStyle: 'medium',
+            timeStyle: 'short'
+        });
     };
 
     return (
@@ -297,7 +341,7 @@ function MyProfile() {
                                             onClick={() => {
                                                 reset({
                                                     name: user?.name || '',
-                                                    university: user?.university || '',
+                                                    university: user?.university || ''
                                                 });
 
                                                 setServerError('');
@@ -320,6 +364,112 @@ function MyProfile() {
                                 </form>
 
                             </section>
+
+                            {/* MY REGISTERED EVENTS */}
+
+                            <section className="my-registrations-section">
+
+                                <div className="my-registrations-heading">
+                                    <span>FESTIVAL ACTIVITIES</span>
+                                    <h2>My Registered Events</h2>
+                                    <p>
+                                        Events you have successfully registered for.
+                                    </p>
+                                </div>
+
+                                {registrationsLoading ? (
+                                    <p className="registrations-message">
+                                        Loading your registered events...
+                                    </p>
+                                ) : registrationsError ? (
+                                    <div className="registrations-error">
+                                        {registrationsError}
+                                    </div>
+                                ) : registrations.length === 0 ? (
+                                    <div className="registrations-empty">
+                                        <div>🎟️</div>
+                                        <h3>No Registered Events Yet</h3>
+                                        <p>
+                                            You have not registered for any events yet.
+                                            Explore the festival and join an event.
+                                        </p>
+                                        <Link to="/events">
+                                            Browse Events →
+                                        </Link>
+                                    </div>
+                                ) : (
+                                    <>
+                                        <div className="registrations-count">
+                                            You have registered for {registrations.length} event(s).
+                                        </div>
+
+                                        <div className="registered-events-list">
+
+                                            {registrations.map((registration) => {
+                                                const event = registration.event;
+
+                                                if (!event) return null;
+
+                                                return (
+                                                    <div
+                                                        className="registered-event-card"
+                                                        key={registration._id}
+                                                    >
+                                                        <div className="registered-event-top">
+                                                            <span className="registered-event-code">
+                                                                {event.code}
+                                                            </span>
+
+                                                            <span className="registered-event-format">
+                                                                {event.format}
+                                                            </span>
+                                                        </div>
+
+                                                        <h3>{event.title}</h3>
+
+                                                        <p className="registered-event-description">
+                                                            {event.description}
+                                                        </p>
+
+                                                        <div className="registered-event-details">
+
+                                                            <div>
+                                                                <span>Registration Fee</span>
+                                                                <strong>PKR {event.fee}</strong>
+                                                            </div>
+
+                                                            <div>
+                                                                <span>Opening Time</span>
+                                                                <strong>
+                                                                    {formatDate(event.openingTime)}
+                                                                </strong>
+                                                            </div>
+
+                                                            <div>
+                                                                <span>Closing Time</span>
+                                                                <strong>
+                                                                    {formatDate(event.closingTime)}
+                                                                </strong>
+                                                            </div>
+
+                                                            <div>
+                                                                <span>Registered On</span>
+                                                                <strong>
+                                                                    {formatDate(registration.registrationDate)}
+                                                                </strong>
+                                                            </div>
+
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })}
+
+                                        </div>
+                                    </>
+                                )}
+
+                            </section>
+
                         </>
                     )}
 

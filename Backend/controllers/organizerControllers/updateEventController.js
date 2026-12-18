@@ -1,5 +1,15 @@
 
 import Event from "../../models/Event.js";
+import Festival from "../../models/Festival.js";
+
+const getPKTDate = (date) => {
+    return new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Karachi",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+    }).format(date);
+};
 
 const updateEvent = async (req, res) => {
     try {
@@ -24,6 +34,15 @@ const updateEvent = async (req, res) => {
             });
         }
 
+        const festival = await Festival.findOne();
+
+        if (!festival) {
+            return res.status(400).json({
+                success: false,
+                message: "Festival has not been configured."
+            });
+        }
+
         const allowedFields = [
             "title",
             "description",
@@ -34,8 +53,7 @@ const updateEvent = async (req, res) => {
             "closingTime"
         ];
 
-        const isOpen = event.isPublished &&
-            new Date() >= event.openingTime;
+        const isOpen = festival.festivalClock >= event.openingTime;
 
         const submittedFields = Object.keys(req.body);
 
@@ -121,6 +139,32 @@ const updateEvent = async (req, res) => {
             return res.status(400).json({
                 success: false,
                 message: "Closing time must be after opening time."
+            });
+        }
+
+        // Validate event times against festival boundaries in PKT.
+        const festivalStartDay = getPKTDate(festival.startDate);
+        const festivalEndDay = getPKTDate(festival.endDate);
+
+        const festivalStart = new Date(
+            `${festivalStartDay}T00:00:00+05:00`
+        );
+
+        const festivalEndExclusive = new Date(
+            `${festivalEndDay}T00:00:00+05:00`
+        );
+
+        festivalEndExclusive.setUTCDate(
+            festivalEndExclusive.getUTCDate() + 1
+        );
+
+        if (
+            event.openingTime < festivalStart ||
+            event.closingTime > festivalEndExclusive
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Event opening and closing times must fall within the festival period."
             });
         }
 

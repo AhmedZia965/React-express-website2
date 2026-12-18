@@ -105,6 +105,25 @@ function ParticipantDashboard() {
                             </Link>
                         </div>
 
+                        {/* MY REGISTRATIONS CARD */}
+
+                        <div className="participant-card">
+                            <div className="participant-card-icon">
+                                🎟️
+                            </div>
+
+                            <h3>My Registrations</h3>
+
+                            <p>
+                                View the workshops and competitions
+                                you have successfully registered for.
+                            </p>
+
+                            <Link to="/participant/registrations">
+                                View Registrations →
+                            </Link>
+                        </div>
+
                     </div>
 
                     {/* ACCOUNT INFORMATION */}

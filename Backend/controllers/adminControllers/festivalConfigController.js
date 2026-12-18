@@ -43,8 +43,21 @@ const updateFestivalConfig = async (req, res) => {
             });
         }
 
-        const start = new Date(startDate);
-        const end = new Date(endDate);
+        const dateOnlyPattern = /^\d{4}-\d{2}-\d{2}$/;
+
+        if (
+            !dateOnlyPattern.test(startDate) ||
+            !dateOnlyPattern.test(endDate)
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Dates must use YYYY-MM-DD format."
+            });
+        }
+
+        // Parse dates using Pakistan Standard Time.
+        const start = new Date(`${startDate}T12:00:00+05:00`);
+        const end = new Date(`${endDate}T12:00:00+05:00`);
 
         if (
             Number.isNaN(start.getTime()) ||
@@ -64,6 +77,17 @@ const updateFestivalConfig = async (req, res) => {
                 day: "2-digit"
             }).format(date);
         };
+
+        // Reject impossible calendar dates.
+        if (
+            dateParts(start) !== startDate ||
+            dateParts(end) !== endDate
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Please provide valid calendar dates."
+            });
+        }
 
         const startDay = dateParts(start);
         const endDay = dateParts(end);
@@ -107,7 +131,7 @@ const updateFestivalConfig = async (req, res) => {
                 name: name.trim(),
                 startDate: start,
                 endDate: end,
-                festivalClock: start,
+                festivalClock: startMidnight,
                 configuredBy: req.user._id
             });
         }

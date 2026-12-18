@@ -203,7 +203,7 @@ function AdminDashboard() {
             return;
         }
 
-        const selectedDate = new Date(clockInput);
+        const selectedDate = new Date(`${clockInput}:00+05:00`);
 
         if (
             Number.isNaN(selectedDate.getTime()) ||
@@ -253,9 +253,11 @@ function AdminDashboard() {
             return 'Draft';
         }
 
-        const clock = dashboard?.festivalClock
-            ? new Date(dashboard.festivalClock)
-            : new Date();
+        if (!dashboard?.festivalClock) {
+            return 'Unavailable';
+        }
+
+        const clock = new Date(dashboard.festivalClock);
 
         const opening = new Date(event.openingTime);
         const closing = new Date(event.closingTime);

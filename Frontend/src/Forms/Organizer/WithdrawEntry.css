@@ -1,0 +1,233 @@
+
+.organizer-withdraw-page {
+    min-height: 75vh;
+    padding: 50px 7%;
+    background: var(--bg-primary);
+}
+
+.organizer-withdraw-container {
+    max-width: 850px;
+    margin: 0 auto;
+}
+
+.organizer-withdraw-header {
+    margin-bottom: 30px;
+}
+
+.organizer-withdraw-header h1 {
+    color: var(--text-primary);
+    font-size: 30px;
+    margin-bottom: 10px;
+}
+
+.organizer-withdraw-header p {
+    color: var(--text-secondary);
+    line-height: 1.6;
+}
+
+.organizer-withdraw-form,
+.organizer-withdraw-result {
+    padding: 30px;
+    border: 1px solid var(--border-color);
+    border-radius: 14px;
+    background: var(--bg-card);
+}
+
+.organizer-withdraw-field {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    margin-bottom: 22px;
+}
+
+.organizer-withdraw-field label {
+    color: var(--text-primary);
+    font-weight: 600;
+    font-size: 14px;
+}
+
+.organizer-withdraw-field select,
+.organizer-withdraw-field textarea {
+    width: 100%;
+    padding: 13px 14px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 14px;
+    outline: none;
+    transition: border-color 0.2s ease;
+}
+
+.organizer-withdraw-field select:focus,
+.organizer-withdraw-field textarea:focus {
+    border-color: var(--accent-primary);
+}
+
+.organizer-withdraw-field textarea {
+    resize: vertical;
+    min-height: 120px;
+    line-height: 1.6;
+}
+
+.organizer-withdraw-field select:disabled,
+.organizer-withdraw-field textarea:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.organizer-withdraw-error {
+    color: #dc2626;
+    font-size: 13px;
+}
+
+.organizer-withdraw-hint {
+    color: var(--text-secondary);
+    font-size: 13px;
+}
+
+.organizer-withdraw-character-count {
+    color: var(--text-secondary);
+    font-size: 12px;
+    text-align: right;
+}
+
+.organizer-withdraw-entry-details,
+.organizer-withdraw-result {
+    margin-bottom: 22px;
+    padding: 20px;
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    background: var(--bg-secondary);
+}
+
+.organizer-withdraw-entry-details h3,
+.organizer-withdraw-result h3 {
+    color: var(--text-primary);
+    font-size: 17px;
+    margin-bottom: 15px;
+}
+
+.organizer-withdraw-entry-details > div,
+.organizer-withdraw-result > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 15px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.organizer-withdraw-entry-details > div:last-child,
+.organizer-withdraw-result > div:last-child {
+    border-bottom: none;
+}
+
+.organizer-withdraw-entry-details span,
+.organizer-withdraw-result span {
+    color: var(--text-secondary);
+    font-size: 13px;
+}
+
+.organizer-withdraw-entry-details strong,
+.organizer-withdraw-result strong {
+    color: var(--text-primary);
+    font-size: 13px;
+    text-align: right;
+    overflow-wrap: anywhere;
+}
+
+.organizer-withdraw-warning {
+    padding: 18px;
+    margin-bottom: 22px;
+    border: 1px solid rgba(217, 119, 6, 0.35);
+    border-radius: 9px;
+    background: var(--bg-secondary);
+}
+
+.organizer-withdraw-warning strong {
+    color: #d97706;
+}
+
+.organizer-withdraw-warning p {
+    color: var(--text-secondary);
+    font-size: 13px;
+    line-height: 1.7;
+    margin-top: 8px;
+}
+
+.organizer-withdraw-submit {
+    width: 100%;
+    padding: 14px;
+    border: none;
+    border-radius: 8px;
+    background: #dc2626;
+    color: white;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s ease;
+}
+
+.organizer-withdraw-submit:hover:not(:disabled) {
+    background: #b91c1c;
+}
+
+.organizer-withdraw-submit:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.organizer-withdraw-message {
+    padding: 14px 18px;
+    margin-bottom: 20px;
+    border-radius: 8px;
+    font-size: 14px;
+}
+
+.organizer-withdraw-message.error {
+    color: #dc2626;
+    background: rgba(220, 38, 38, 0.1);
+}
+
+.organizer-withdraw-message.success {
+    color: #059669;
+    background: rgba(5, 150, 105, 0.1);
+}
+
+.organizer-withdraw-empty {
+    padding: 30px;
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    background: var(--bg-card);
+    color: var(--text-secondary);
+    text-align: center;
+    line-height: 1.6;
+}
+
+.organizer-withdraw-empty h3 {
+    color: var(--text-primary);
+    margin-bottom: 8px;
+}
+
+@media (max-width: 600px) {
+    .organizer-withdraw-page {
+        padding: 30px 5%;
+    }
+
+    .organizer-withdraw-form,
+    .organizer-withdraw-result {
+        padding: 20px;
+    }
+
+    .organizer-withdraw-entry-details > div,
+    .organizer-withdraw-result > div {
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .organizer-withdraw-entry-details strong,
+    .organizer-withdraw-result strong {
+        text-align: left;
+    }
+}

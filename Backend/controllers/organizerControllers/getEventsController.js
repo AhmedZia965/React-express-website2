@@ -1,5 +1,6 @@
 
 import Event from "../../models/Event.js";
+import Festival from "../../models/Festival.js";
 
 const getOrganizerEvents = async (req, res) => {
     try {
@@ -9,9 +10,12 @@ const getOrganizerEvents = async (req, res) => {
             .populate("organizer", "name email")
             .sort({ createdAt: -1 });
 
+        const festival = await Festival.findOne();
+
         return res.status(200).json({
             success: true,
             count: events.length,
+            festivalClock: festival?.festivalClock || null,
             events
         });
 

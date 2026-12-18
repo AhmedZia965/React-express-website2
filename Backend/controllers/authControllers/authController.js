@@ -7,21 +7,40 @@ export const registerParticipant = async (req, res) => {
     try {
         const { name, email, password, university, division } = req.body;
 
-        if (!name || !email || !password || !university || !division) {
+        if (
+            typeof name !== "string" ||
+            typeof email !== "string" ||
+            typeof password !== "string" ||
+            typeof university !== "string" ||
+            typeof division !== "string"
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Please provide valid registration details."
+            });
+        }
+
+        if (
+            !name.trim() ||
+            !email.trim() ||
+            !password ||
+            !university.trim() ||
+            !division.trim()
+        ) {
             return res.status(400).json({
                 success: false,
                 message: "Please provide all required fields."
             });
         }
 
-        if (password.length < 8) {
+        if (password.trim().length < 8) {
             return res.status(400).json({
                 success: false,
-                message: "Password must contain at least 8 characters."
+                message: "Password must contain at least 8 non-space characters."
             });
         }
 
-        if (!["A", "B", "C"].includes(division)) {
+        if (!["A", "B", "C"].includes(division.trim())) {
             return res.status(400).json({
                 success: false,
                 message: "Invalid division."
@@ -30,7 +49,18 @@ export const registerParticipant = async (req, res) => {
 
         const normalizedEmail = email.trim().toLowerCase();
 
-        const existingUser = await User.findOne({ email: normalizedEmail });
+        const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+        if (!emailPattern.test(normalizedEmail)) {
+            return res.status(400).json({
+                success: false,
+                message: "Please provide a valid email address."
+            });
+        }
+
+        const existingUser = await User.findOne({
+            email: normalizedEmail
+        });
 
         if (existingUser) {
             return res.status(409).json({
@@ -44,7 +74,7 @@ export const registerParticipant = async (req, res) => {
             email: normalizedEmail,
             password,
             university: university.trim(),
-            division,
+            division: division.trim(),
             role: "Participant"
         });
 
@@ -87,7 +117,12 @@ export const loginUser = async (req, res) => {
     try {
         const { email, password } = req.body;
 
-        if (!email || !password) {
+        if (
+            typeof email !== "string" ||
+            typeof password !== "string" ||
+            !email.trim() ||
+            !password
+        ) {
             return res.status(400).json({
                 success: false,
                 message: "Email and password are required."

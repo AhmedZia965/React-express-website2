@@ -91,13 +91,77 @@
     background: var(--accent-hover);
 }
 
-/* EVENT DETAILS CARD - FOR BACKEND DATA LATER */
+/* EVENT DETAILS CARD */
 
 .event-details-card {
     padding: 30px;
     background: var(--bg-card);
     border: 1px solid var(--border-color);
     border-radius: 15px;
+}
+
+.event-details-card > div:first-child {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 22px;
+}
+
+.event-details-card > div:first-child span {
+    padding: 7px 12px;
+    border-radius: 7px;
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.event-details-card h1 {
+    margin: 0 0 15px;
+    color: var(--text-primary);
+    font-size: 32px;
+}
+
+.event-details-card > p {
+    margin-bottom: 28px;
+    color: var(--text-secondary);
+    font-size: 15px;
+    line-height: 1.8;
+}
+
+.event-details-card h3 {
+    margin: 0 0 18px;
+    color: var(--text-primary);
+    font-size: 20px;
+}
+
+.event-details-card > div:nth-of-type(2) {
+    margin-bottom: 25px;
+    padding: 20px;
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    background: var(--bg-secondary);
+}
+
+.event-details-card > div:nth-of-type(2) p {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border-color);
+    color: var(--text-secondary);
+    font-size: 14px;
+}
+
+.event-details-card > div:nth-of-type(2) p:last-child {
+    border-bottom: none;
+}
+
+.event-details-card > div:nth-of-type(2) strong {
+    color: var(--text-primary);
 }
 
 /* RESPONSIVE DESIGN */
@@ -121,5 +185,13 @@
 
     .event-details-card {
         padding: 20px;
+    }
+
+    .event-details-card h1 {
+        font-size: 25px;
+    }
+
+    .event-details-card > div:nth-of-type(2) p {
+        flex-direction: column;
     }
 }

@@ -78,6 +78,12 @@ const eventSchema = new mongoose.Schema(
         isPublished: {
             type: Boolean,
             default: false
+        },
+
+        // Used to coordinate simultaneous registration changes.
+        registrationVersion: {
+            type: Number,
+            default: 0
         }
     },
     {
