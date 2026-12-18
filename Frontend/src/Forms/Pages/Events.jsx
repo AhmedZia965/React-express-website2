@@ -29,7 +29,7 @@ function Events() {
         setError('');
 
         const response = await axios.get(
-          'http://localhost:3000/api/events'
+          'https://react-express-website2.onrender.com/api/events'
         );
 
         if (response.data.success) {
