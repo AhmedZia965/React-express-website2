@@ -195,3 +195,75 @@
         flex-direction: column;
     }
 }
+
+/* COMPETITION REGISTRATION ACTIONS */
+
+.competition-actions {
+    margin-top: 25px;
+    padding: 28px;
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    background: var(--bg-card);
+    color: var(--text-primary);
+}
+
+.competition-actions h2 {
+    margin: 0 0 10px;
+    font-size: 22px;
+}
+
+.competition-actions p {
+    color: var(--text-secondary);
+    line-height: 1.6;
+}
+
+.competition-action-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 22px;
+}
+
+.competition-action-button {
+    display: inline-block;
+    padding: 12px 18px;
+    border-radius: 8px;
+    background: var(--accent-primary);
+    color: #ffffff;
+    text-decoration: none;
+    font-weight: 600;
+    transition: background 0.2s ease;
+}
+
+.competition-action-button:hover {
+    background: var(--accent-hover);
+}
+
+.competition-action-button.secondary {
+    border: 1px solid var(--border-color);
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+}
+
+.competition-action-button.secondary:hover {
+    background: var(--bg-primary);
+}
+
+.competition-registration-notice {
+    margin-top: 18px;
+    font-size: 14px;
+}
+
+@media (max-width: 600px) {
+    .competition-actions {
+        padding: 20px;
+    }
+
+    .competition-action-buttons {
+        flex-direction: column;
+    }
+
+    .competition-action-button {
+        text-align: center;
+    }
+}

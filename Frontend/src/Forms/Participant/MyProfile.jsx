@@ -1,5 +1,5 @@
 
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
@@ -17,33 +17,55 @@ import Footer from '../LandingPage/Footer';
 
 import './MyProfile.css';
 
-// PROFILE VALIDATION SCHEMA
-
 const profileSchema = z.object({
-    name: z
-        .string()
+    name: z.string()
         .trim()
-        .min(2, 'Name must contain at least 2 characters.')
-        .max(60, 'Name cannot exceed 60 characters.'),
+        .min(3, 'Name must contain at least 3 characters.')
+        .max(50, 'Name cannot exceed 50 characters.'),
 
-    university: z
-        .string()
+    university: z.string()
         .trim()
-        .min(2, 'University name must contain at least 2 characters.')
+        .min(2, 'University name is required.')
         .max(100, 'University name cannot exceed 100 characters.')
 });
+
+function formatDate(date) {
+    if (!date) return 'Not available';
+
+    const parsedDate = new Date(date);
+
+    if (Number.isNaN(parsedDate.getTime())) {
+        return 'Not available';
+    }
+
+    return parsedDate.toLocaleString('en-PK', {
+        timeZone: 'Asia/Karachi',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+    });
+}
+
+function getStatusClass(status) {
+    return String(status || 'Unknown').toLowerCase();
+}
 
 function MyProfile() {
     const { user, updateUser } = useAuth();
 
-    const [serverError, setServerError] = useState('');
-    const [successMessage, setSuccessMessage] = useState('');
-    const [isSubmitting, setIsSubmitting] = useState(false);
     const [isLoading, setIsLoading] = useState(true);
-
-    // REGISTERED EVENTS STATE
+    const [isSaving, setIsSaving] = useState(false);
+    const [profileError, setProfileError] = useState('');
+    const [profileSuccess, setProfileSuccess] = useState('');
 
     const [registrations, setRegistrations] = useState([]);
+    const [allowance, setAllowance] = useState({
+        maximum: 5,
+        confirmed: 0,
+        remaining: 5
+    });
     const [registrationsLoading, setRegistrationsLoading] = useState(true);
     const [registrationsError, setRegistrationsError] = useState('');
 
@@ -51,40 +73,49 @@ function MyProfile() {
         register,
         handleSubmit,
         reset,
-        formState: { errors, isDirty },
+        formState: { errors }
     } = useForm({
         resolver: zodResolver(profileSchema),
-        mode: 'onBlur',
         defaultValues: {
-            name: user?.name || '',
-            university: user?.university || ''
+            name: '',
+            university: ''
         }
     });
-
-    // FETCH LATEST PROFILE
 
     useEffect(() => {
         const fetchProfile = async () => {
             try {
                 setIsLoading(true);
-                setServerError('');
+                setProfileError('');
 
                 const response = await getParticipantProfile();
 
-                if (response.success) {
-                    const profile = response.user;
+                if (!response.success) {
+                    throw new Error(response.message || 'Failed to load profile.');
+                }
 
-                    updateUser(profile);
+                const profile = response.user || response.profile;
 
-                    reset({
-                        name: profile.name || '',
-                        university: profile.university || ''
+                if (!profile) {
+                    throw new Error('Profile information was not returned.');
+                }
+
+                reset({
+                    name: profile.name || '',
+                    university: profile.university || ''
+                });
+
+                if (updateUser) {
+                    updateUser({
+                        ...user,
+                        ...profile
                     });
                 }
             } catch (error) {
-                setServerError(
+                setProfileError(
                     error.response?.data?.message ||
-                    'Unable to load profile information.'
+                    error.message ||
+                    'Failed to load your profile.'
                 );
             } finally {
                 setIsLoading(false);
@@ -94,8 +125,6 @@ function MyProfile() {
         fetchProfile();
     }, [reset, updateUser]);
 
-    // FETCH REGISTERED EVENTS
-
     useEffect(() => {
         const fetchRegistrations = async () => {
             try {
@@ -104,13 +133,24 @@ function MyProfile() {
 
                 const response = await getMyRegistrations();
 
-                if (response.success) {
-                    setRegistrations(response.registrations || []);
+                if (!response.success) {
+                    throw new Error(
+                        response.message || 'Failed to load registrations.'
+                    );
                 }
+
+                setRegistrations(response.registrations || []);
+
+                setAllowance(response.allowance || {
+                    maximum: 5,
+                    confirmed: 0,
+                    remaining: 5
+                });
             } catch (error) {
                 setRegistrationsError(
                     error.response?.data?.message ||
-                    'Unable to load your registered events.'
+                    error.message ||
+                    'Failed to load your registrations.'
                 );
             } finally {
                 setRegistrationsLoading(false);
@@ -120,49 +160,42 @@ function MyProfile() {
         fetchRegistrations();
     }, []);
 
-    // SAVE PROFILE
-
-    const onSubmit = async (data) => {
-        setServerError('');
-        setSuccessMessage('');
-        setIsSubmitting(true);
-
+    const onSubmit = async (formData) => {
         try {
-            const response = await updateParticipantProfile(data);
+            setIsSaving(true);
+            setProfileError('');
+            setProfileSuccess('');
 
-            if (response.success) {
-                const profile = response.user;
+            const response = await updateParticipantProfile(formData);
 
-                updateUser(profile);
-
-                reset({
-                    name: profile.name || data.name,
-                    university: profile.university || data.university
-                });
-
-                setSuccessMessage(
-                    response.message || 'Profile updated successfully.'
-                );
+            if (!response.success) {
+                throw new Error(response.message || 'Failed to update profile.');
             }
+
+            const updatedProfile = response.user || response.profile || formData;
+
+            reset({
+                name: updatedProfile.name || formData.name,
+                university: updatedProfile.university || formData.university
+            });
+
+            if (updateUser) {
+                updateUser({
+                    ...user,
+                    ...updatedProfile
+                });
+            }
+
+            setProfileSuccess('Your profile has been updated successfully.');
         } catch (error) {
-            setServerError(
+            setProfileError(
                 error.response?.data?.message ||
-                'Unable to update profile. Please try again.'
+                error.message ||
+                'Failed to update your profile.'
             );
         } finally {
-            setIsSubmitting(false);
+            setIsSaving(false);
         }
-    };
-
-    // FORMAT DATE
-
-    const formatDate = (date) => {
-        if (!date) return 'Not available';
-
-        return new Date(date).toLocaleString('en-PK', {
-            dateStyle: 'medium',
-            timeStyle: 'short'
-        });
     };
 
     return (
@@ -170,311 +203,210 @@ function MyProfile() {
             <Navbar />
 
             <main className="my-profile-page">
-
                 <div className="my-profile-container">
 
-                    <Link
-                        to="/participant"
-                        className="profile-back-link"
-                    >
-                        ← Back to Dashboard
-                    </Link>
-
                     <div className="my-profile-heading">
-                        <span>ACCOUNT SETTINGS</span>
-                        <h1>My Profile</h1>
-                        <p>
-                            View your account information and update
-                            your personal details.
-                        </p>
+                        <div>
+                            <h1>My Profile</h1>
+                            <p>View and manage your participant information.</p>
+                        </div>
+
+                        <Link to="/participant/dashboard" className="profile-back-button">
+                            Back to Dashboard
+                        </Link>
                     </div>
 
-                    {isLoading ? (
-                        <p>Loading profile information...</p>
-                    ) : (
-                        <>
-                            {/* PROFILE INFORMATION */}
+                    <section className="profile-card">
+                        <h2>Personal Information</h2>
+                        <p className="profile-section-description">
+                            Update your name and university information.
+                        </p>
 
-                            <section className="profile-information-card">
-
-                                <div className="profile-card-heading">
-                                    <div className="profile-avatar">
-                                        👤
-                                    </div>
-
-                                    <div>
-                                        <h2>{user?.name || 'Participant'}</h2>
-                                        <p>{user?.email || 'No email available'}</p>
-                                    </div>
-                                </div>
-
-                                <div className="profile-role">
-                                    Participant Account
-                                </div>
-
-                            </section>
-
-                            {/* EDIT PROFILE FORM */}
-
-                            <section className="profile-edit-card">
-
-                                <div className="profile-section-heading">
-                                    <h2>Personal Information</h2>
-                                    <p>
-                                        You can update your name and university.
-                                    </p>
-                                </div>
-
-                                <form
-                                    className="profile-form"
-                                    onSubmit={handleSubmit(onSubmit)}
-                                    noValidate
-                                >
-
-                                    {/* NAME */}
-
-                                    <div className="profile-form-group">
-                                        <label htmlFor="name">
-                                            Full Name
-                                        </label>
-
-                                        <input
-                                            id="name"
-                                            type="text"
-                                            placeholder="Enter your full name"
-                                            {...register('name')}
-                                            aria-invalid={!!errors.name}
-                                        />
-
-                                        {errors.name && (
-                                            <p className="profile-error">
-                                                {errors.name.message}
-                                            </p>
-                                        )}
-                                    </div>
-
-                                    {/* EMAIL */}
-
-                                    <div className="profile-form-group">
-                                        <label htmlFor="email">
-                                            Email Address
-                                        </label>
-
-                                        <input
-                                            id="email"
-                                            type="email"
-                                            value={user?.email || ''}
-                                            readOnly
-                                            disabled
-                                        />
-
-                                        <small>
-                                            Email address cannot be changed.
-                                        </small>
-                                    </div>
-
-                                    {/* UNIVERSITY */}
-
-                                    <div className="profile-form-group">
-                                        <label htmlFor="university">
-                                            University
-                                        </label>
-
-                                        <input
-                                            id="university"
-                                            type="text"
-                                            placeholder="Enter your university"
-                                            {...register('university')}
-                                            aria-invalid={!!errors.university}
-                                        />
-
-                                        {errors.university && (
-                                            <p className="profile-error">
-                                                {errors.university.message}
-                                            </p>
-                                        )}
-                                    </div>
-
-                                    {/* DIVISION */}
-
-                                    <div className="profile-form-group">
-                                        <label htmlFor="division">
-                                            Division
-                                        </label>
-
-                                        <input
-                                            id="division"
-                                            type="text"
-                                            value={user?.division || 'Not available'}
-                                            readOnly
-                                            disabled
-                                        />
-
-                                        <small>
-                                            Division cannot be changed.
-                                        </small>
-                                    </div>
-
-                                    {/* SERVER ERROR */}
-
-                                    {serverError && (
-                                        <div className="profile-server-error">
-                                            {serverError}
-                                        </div>
+                        {isLoading ? (
+                            <p className="profile-message">Loading profile...</p>
+                        ) : (
+                            <form onSubmit={handleSubmit(onSubmit)}>
+                                <div className="profile-form-group">
+                                    <label htmlFor="name">Full Name</label>
+                                    <input
+                                        id="name"
+                                        type="text"
+                                        placeholder="Enter your full name"
+                                        {...register('name')}
+                                    />
+                                    {errors.name && (
+                                        <span className="profile-error">
+                                            {errors.name.message}
+                                        </span>
                                     )}
-
-                                    {/* SUCCESS MESSAGE */}
-
-                                    {successMessage && (
-                                        <div className="profile-success">
-                                            {successMessage}
-                                        </div>
-                                    )}
-
-                                    {/* ACTIONS */}
-
-                                    <div className="profile-form-actions">
-
-                                        <button
-                                            type="button"
-                                            className="profile-cancel-btn"
-                                            onClick={() => {
-                                                reset({
-                                                    name: user?.name || '',
-                                                    university: user?.university || ''
-                                                });
-
-                                                setServerError('');
-                                                setSuccessMessage('');
-                                            }}
-                                        >
-                                            Cancel
-                                        </button>
-
-                                        <button
-                                            type="submit"
-                                            className="profile-save-btn"
-                                            disabled={!isDirty || isSubmitting}
-                                        >
-                                            {isSubmitting ? 'Saving...' : 'Save'}
-                                        </button>
-
-                                    </div>
-
-                                </form>
-
-                            </section>
-
-                            {/* MY REGISTERED EVENTS */}
-
-                            <section className="my-registrations-section">
-
-                                <div className="my-registrations-heading">
-                                    <span>FESTIVAL ACTIVITIES</span>
-                                    <h2>My Registered Events</h2>
-                                    <p>
-                                        Events you have successfully registered for.
-                                    </p>
                                 </div>
 
-                                {registrationsLoading ? (
-                                    <p className="registrations-message">
-                                        Loading your registered events...
+                                <div className="profile-form-group">
+                                    <label htmlFor="university">University</label>
+                                    <input
+                                        id="university"
+                                        type="text"
+                                        placeholder="Enter your university"
+                                        {...register('university')}
+                                    />
+                                    {errors.university && (
+                                        <span className="profile-error">
+                                            {errors.university.message}
+                                        </span>
+                                    )}
+                                </div>
+
+                                <div className="profile-form-group">
+                                    <label htmlFor="email">Email Address</label>
+                                    <input
+                                        id="email"
+                                        type="email"
+                                        value={user?.email || ''}
+                                        readOnly
+                                    />
+                                    <small>Email address cannot be changed here.</small>
+                                </div>
+
+                                <div className="profile-form-group">
+                                    <label htmlFor="division">Division</label>
+                                    <input
+                                        id="division"
+                                        type="text"
+                                        value={user?.division || 'Not available'}
+                                        readOnly
+                                    />
+                                </div>
+
+                                {profileError && (
+                                    <p className="profile-error-message">
+                                        {profileError}
                                     </p>
-                                ) : registrationsError ? (
-                                    <div className="registrations-error">
-                                        {registrationsError}
-                                    </div>
-                                ) : registrations.length === 0 ? (
-                                    <div className="registrations-empty">
-                                        <div>🎟️</div>
-                                        <h3>No Registered Events Yet</h3>
-                                        <p>
-                                            You have not registered for any events yet.
-                                            Explore the festival and join an event.
-                                        </p>
-                                        <Link to="/events">
-                                            Browse Events →
-                                        </Link>
-                                    </div>
-                                ) : (
-                                    <>
-                                        <div className="registrations-count">
-                                            You have registered for {registrations.length} event(s).
-                                        </div>
-
-                                        <div className="registered-events-list">
-
-                                            {registrations.map((registration) => {
-                                                const event = registration.event;
-
-                                                if (!event) return null;
-
-                                                return (
-                                                    <div
-                                                        className="registered-event-card"
-                                                        key={registration._id}
-                                                    >
-                                                        <div className="registered-event-top">
-                                                            <span className="registered-event-code">
-                                                                {event.code}
-                                                            </span>
-
-                                                            <span className="registered-event-format">
-                                                                {event.format}
-                                                            </span>
-                                                        </div>
-
-                                                        <h3>{event.title}</h3>
-
-                                                        <p className="registered-event-description">
-                                                            {event.description}
-                                                        </p>
-
-                                                        <div className="registered-event-details">
-
-                                                            <div>
-                                                                <span>Registration Fee</span>
-                                                                <strong>PKR {event.fee}</strong>
-                                                            </div>
-
-                                                            <div>
-                                                                <span>Opening Time</span>
-                                                                <strong>
-                                                                    {formatDate(event.openingTime)}
-                                                                </strong>
-                                                            </div>
-
-                                                            <div>
-                                                                <span>Closing Time</span>
-                                                                <strong>
-                                                                    {formatDate(event.closingTime)}
-                                                                </strong>
-                                                            </div>
-
-                                                            <div>
-                                                                <span>Registered On</span>
-                                                                <strong>
-                                                                    {formatDate(registration.registrationDate)}
-                                                                </strong>
-                                                            </div>
-
-                                                        </div>
-                                                    </div>
-                                                );
-                                            })}
-
-                                        </div>
-                                    </>
                                 )}
 
-                            </section>
+                                {profileSuccess && (
+                                    <p className="profile-success-message">
+                                        {profileSuccess}
+                                    </p>
+                                )}
 
-                        </>
-                    )}
+                                <button
+                                    type="submit"
+                                    className="profile-save-button"
+                                    disabled={isSaving}
+                                >
+                                    {isSaving ? 'Saving...' : 'Save Changes'}
+                                </button>
+                            </form>
+                        )}
+                    </section>
 
+                    <section className="my-registrations-section">
+                        <div className="registrations-heading">
+                            <div>
+                                <h2>My Registered Events</h2>
+                                <p className="profile-section-description">
+                                    View your event registration history and current statuses.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="allowance-card">
+                            <div>
+                                <span className="allowance-label">Confirmed Entries</span>
+                                <strong>
+                                    {allowance.confirmed} / {allowance.maximum}
+                                </strong>
+                            </div>
+
+                            <div>
+                                <span className="allowance-label">Remaining Allowance</span>
+                                <strong>{allowance.remaining}</strong>
+                            </div>
+                        </div>
+
+                        {registrationsLoading ? (
+                            <p className="profile-message">Loading your registrations...</p>
+                        ) : registrationsError ? (
+                            <p className="profile-error-message">
+                                {registrationsError}
+                            </p>
+                        ) : registrations.length === 0 ? (
+                            <div className="empty-registrations">
+                                <h3>No registrations yet</h3>
+                                <p>You have not registered for any events yet.</p>
+                                <Link to="/events">Explore Events</Link>
+                            </div>
+                        ) : (
+                            <div className="registrations-grid">
+                                {registrations.map((registration) => {
+                                    const event = registration.event;
+
+                                    if (!event) return null;
+
+                                    return (
+                                        <article
+                                            className="registration-card"
+                                            key={registration._id}
+                                        >
+                                            <div className="registration-card-top">
+                                                <span className="registration-event-code">
+                                                    {event.code}
+                                                </span>
+
+                                                <span
+                                                    className={`registration-status ${getStatusClass(registration.status)}`}
+                                                >
+                                                    {registration.status}
+                                                </span>
+                                            </div>
+
+                                            <h3>{event.title}</h3>
+
+                                            <p className="registration-description">
+                                                {event.description || 'No description available.'}
+                                            </p>
+
+                                            <div className="registration-details">
+                                                <p>
+                                                    <strong>Event Type:</strong> {event.format}
+                                                </p>
+
+                                                <p>
+                                                    <strong>Entry Type:</strong> {registration.entryType}
+                                                </p>
+
+                                                <p>
+                                                    <strong>Registration Date:</strong>{' '}
+                                                    {formatDate(
+                                                        registration.submittedAt ||
+                                                        registration.registrationDate
+                                                    )}
+                                                </p>
+
+                                                {registration.confirmedAt && (
+                                                    <p>
+                                                        <strong>Confirmation Date:</strong>{' '}
+                                                        {formatDate(registration.confirmedAt)}
+                                                    </p>
+                                                )}
+
+                                                <p>
+                                                    <strong>Fee:</strong>{' '}
+                                                    {event.fee === 0 ? 'Free' : `${event.fee} PKR`}
+                                                </p>
+
+                                                <p>
+                                                    <strong>Registration:</strong>{' '}
+                                                    {event.isPublished ? 'Published' : 'Unpublished'}
+                                                </p>
+                                            </div>
+                                        </article>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </section>
                 </div>
-
             </main>
 
             <Footer />

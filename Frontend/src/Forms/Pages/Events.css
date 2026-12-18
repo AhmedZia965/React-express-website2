@@ -209,6 +209,25 @@
     font-size: 13px;
 }
 
+/* EVENT CARD ACTION BUTTONS */
+
+.event-card-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: auto;
+}
+
+.event-card-actions .event-details-btn,
+.event-card-actions .event-register-btn {
+    flex: 1;
+    min-width: 0;
+    width: auto;
+    margin-top: 0;
+    padding: 12px 10px;
+    text-align: center;
+    font-size: 13px;
+}
+
 /* VIEW DETAILS BUTTON */
 
 .event-details-btn {
@@ -216,7 +235,6 @@
     align-items: center;
     justify-content: center;
     gap: 8px;
-    margin-top: auto;
     width: 100%;
     padding: 12px;
     border-radius: 8px;
@@ -230,6 +248,26 @@
 
 .event-details-btn:hover {
     background: var(--accent-hover);
+}
+
+/* REGISTER / JOIN COMPETITION BUTTON */
+
+.event-register-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--accent-primary);
+    color: var(--accent-light);
+    text-decoration: none;
+    font-weight: 700;
+    transition: background 0.2s ease, color 0.2s ease;
+}
+
+.event-register-btn:hover {
+    background: var(--accent-primary);
+    color: #ffffff;
 }
 
 /* EMPTY EVENTS */
@@ -329,6 +367,15 @@
 
     .event-card {
         padding: 19px;
+    }
+
+    .event-card-actions {
+        flex-direction: column;
+    }
+
+    .event-card-actions .event-details-btn,
+    .event-card-actions .event-register-btn {
+        width: 100%;
     }
 
     .events-pagination {

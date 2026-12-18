@@ -125,6 +125,59 @@ function EventDetails() {
                             {event.format === 'Workshop' && (
                                 <WorkshopRegistration event={event} />
                             )}
+
+                            {event.format === 'Competition' && (
+                                <section className="competition-actions">
+                                    <h2>Competition Registration</h2>
+
+                                    <p>
+                                        Competitions require a team. Create your team,
+                                        invite participants, and submit your team entry
+                                        when your roster is ready.
+                                    </p>
+
+                                    <div className="competition-action-buttons">
+
+                                        {event.state === 'Open' && (
+                                            <Link
+                                                to="/participant/create-team"
+                                                className="competition-action-button"
+                                            >
+                                                Create Team
+                                            </Link>
+                                        )}
+
+                                        <Link
+                                            to="/participant/submit-team-entry"
+                                            className="competition-action-button"
+                                        >
+                                            Submit Team Entry
+                                        </Link>
+
+                                        <Link
+                                            to="/participant/invitations"
+                                            className="competition-action-button secondary"
+                                        >
+                                            My Invitations
+                                        </Link>
+
+                                        <Link
+                                            to="/participant/invite-team-member"
+                                            className="competition-action-button secondary"
+                                        >
+                                            Invite Team Members
+                                        </Link>
+
+                                    </div>
+
+                                    {event.state !== 'Open' && (
+                                        <p className="competition-registration-notice">
+                                            New team creation is unavailable because
+                                            registration is not currently open.
+                                        </p>
+                                    )}
+                                </section>
+                            )}
                         </>
                     ) : null}
 

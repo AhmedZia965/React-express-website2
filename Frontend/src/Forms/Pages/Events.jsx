@@ -21,7 +21,6 @@ function Events() {
 
   const eventsPerPage = 6;
 
-  // Fetch published events from backend
   useEffect(() => {
     const fetchEvents = async () => {
       try {
@@ -122,7 +121,6 @@ function Events() {
 
       <main className="events-page">
 
-        {/* Page Heading */}
         <section className="events-heading">
           <span>EXPLORE TECHFEST</span>
           <h1>Discover Festival Events</h1>
@@ -132,10 +130,8 @@ function Events() {
           </p>
         </section>
 
-        {/* Events Content */}
         <section className="events-content">
 
-          {/* Search and Filters */}
           <div className="events-toolbar">
 
             <input
@@ -180,7 +176,6 @@ function Events() {
 
           </div>
 
-          {/* Loading, Error and Event Content */}
           {isLoading ? (
             <div className="events-empty">
               <h3>Loading Events...</h3>
@@ -193,12 +188,10 @@ function Events() {
             </div>
           ) : (
             <>
-              {/* Event Count */}
               <div className="events-count">
                 <strong>{sortedEvents.length}</strong> events found
               </div>
 
-              {/* Event Cards */}
               <div className="events-grid">
 
                 {displayedEvents.length > 0 ? (
@@ -231,12 +224,25 @@ function Events() {
                         </p>
                       </div>
 
-                      <Link
-                        to={`/events/${event._id}`}
-                        className="event-details-btn"
-                      >
-                        View Details →
-                      </Link>
+                      <div className="event-card-actions">
+
+                        <Link
+                          to={`/events/${event._id}`}
+                          className="event-details-btn"
+                        >
+                          View Details →
+                        </Link>
+
+                        <Link
+                          to={`/events/${event._id}`}
+                          className="event-register-btn"
+                        >
+                          {event.format === 'Workshop'
+                            ? 'Register Now'
+                            : 'Join Competition'}
+                        </Link>
+
+                      </div>
 
                     </article>
                   ))
@@ -252,7 +258,6 @@ function Events() {
 
               </div>
 
-              {/* Pagination */}
               {totalPages > 1 && (
                 <div className="events-pagination">
 

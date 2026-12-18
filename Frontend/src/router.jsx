@@ -12,11 +12,19 @@ import Users from './Forms/Admin/Users';
 
 import OrganizerDashboard from './Forms/Organizer/OrganizerDashboard';
 import ManageEvents from './Forms/Organizer/ManageEvents';
+import EventEntries from './Forms/Organizer/EventEntries';
+import WaitingList from './Forms/Organizer/WaitingList';
+import OrganizerWithdrawEntry from './Forms/Organizer/WithdrawEntry';
 
 import ParticipantDashboard from './Forms/Participant/ParticipantDashboard';
 import MyProfile from './Forms/Participant/MyProfile';
-
-import JudgeDashboard from './Forms/Judge/JudgeDashboard';
+import CreateTeam from './Forms/Participant/CreateTeam';
+import InviteTeamMember from './Forms/Participant/InviteTeamMember';
+import InvitationResponse from './Forms/Participant/InvitationResponse';
+import SubmitTeamEntry from './Forms/Participant/SubmitTeamEntry';
+import TransferCaptain from './Forms/Participant/TransferCaptain';
+import LeaveTeam from './Forms/Participant/LeaveTeam';
+import ParticipantWithdrawEntry from './Forms/Participant/WithdrawEntry';
 
 import ProtectedRoute from './ProtectedRoutes/ProtectedRoute';
 
@@ -71,6 +79,18 @@ const router = createBrowserRouter([
                 path: '/organizer/events',
                 element: <ManageEvents />,
             },
+            {
+                path: '/organizer/events/:eventId/entries',
+                element: <EventEntries />,
+            },
+            {
+                path: '/organizer/events/:eventId/waiting-list',
+                element: <WaitingList />,
+            },
+            {
+                path: '/organizer/events/:eventId/withdraw',
+                element: <OrganizerWithdrawEntry />,
+            },
         ],
     },
 
@@ -85,6 +105,34 @@ const router = createBrowserRouter([
             {
                 path: '/participant/profile',
                 element: <MyProfile />,
+            },
+            {
+                path: '/participant/create-team',
+                element: <CreateTeam />,
+            },
+            {
+                path: '/participant/invite-team-member',
+                element: <InviteTeamMember />,
+            },
+            {
+                path: '/participant/invitations',
+                element: <InvitationResponse />,
+            },
+            {
+                path: '/participant/submit-team-entry',
+                element: <SubmitTeamEntry />,
+            },
+            {
+                path: '/participant/transfer-captain',
+                element: <TransferCaptain />,
+            },
+            {
+                path: '/participant/leave-team',
+                element: <LeaveTeam />,
+            },
+            {
+                path: '/participant/withdraw-entry',
+                element: <ParticipantWithdrawEntry />,
             },
         ],
     },
