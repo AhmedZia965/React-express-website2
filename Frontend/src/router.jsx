@@ -26,6 +26,8 @@ import TransferCaptain from './Forms/Participant/TransferCaptain';
 import LeaveTeam from './Forms/Participant/LeaveTeam';
 import ParticipantWithdrawEntry from './Forms/Participant/WithdrawEntry';
 
+import JudgeDashboard from './Forms/Judge/JudgeDashboard';
+
 import ProtectedRoute from './ProtectedRoutes/ProtectedRoute';
 
 const router = createBrowserRouter([
@@ -137,7 +139,7 @@ const router = createBrowserRouter([
         ],
     },
 
-    // Judge Page
+    // Judge Pages
     {
         element: <ProtectedRoute allowedRoles={['Judge']} />,
         children: [
