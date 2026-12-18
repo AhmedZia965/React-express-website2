@@ -25,6 +25,17 @@ const registerForEvent = async (req, res) => {
 
         await session.withTransaction(async () => {
 
+            // Lock the festival against simultaneous allowance changes.
+            const festivalLock = await Festival.updateOne(
+                { _id: "UNIVERSITY_TECH_FESTIVAL" },
+                { $inc: { registrationVersion: 1 } },
+                { session }
+            );
+
+            if (festivalLock.matchedCount !== 1) {
+                throw new Error("Festival has not been configured.");
+            }
+
             // Lock the event against simultaneous registrations.
             const eventLock = await Event.updateOne(
                 { _id: eventId },
@@ -121,11 +132,18 @@ const registerForEvent = async (req, res) => {
 
             const submissionTime = new Date(currentTime);
 
+            const updatedEvent = await Event.findByIdAndUpdate(
+                event._id,
+                { $inc: { submissionSequence: 1 } },
+                { new: true, session }
+            );
+
             const registration = new EventRegistration({
                 event: event._id,
                 entryType: "Individual",
                 participant: req.user._id,
                 submissionDivision: req.user.division,
+                submissionSequence: updatedEvent.submissionSequence,
                 registrationDate: submissionTime,
                 submittedAt: submissionTime,
                 status: hasVacancy ? "Confirmed" : "Waiting",

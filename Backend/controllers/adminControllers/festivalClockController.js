@@ -61,6 +61,20 @@ const advanceFestivalClock = async (req, res) => {
         let processingResult;
 
         await session.withTransaction(async () => {
+
+            // Lock the festival against simultaneous allowance changes.
+            const festivalLock = await Festival.updateOne(
+                { _id: "UNIVERSITY_TECH_FESTIVAL" },
+                { $inc: { registrationVersion: 1 } },
+                { session }
+            );
+
+            if (festivalLock.matchedCount !== 1) {
+                const error = new Error("Festival has not been configured.");
+                error.statusCode = 404;
+                throw error;
+            }
+
             const festival = await Festival.findOne().session(session);
 
             if (!festival) {

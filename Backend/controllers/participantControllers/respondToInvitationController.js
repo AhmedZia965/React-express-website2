@@ -31,6 +31,18 @@ const respondToInvitation = async (req, res) => {
         let responseData;
 
         await session.withTransaction(async () => {
+            // Lock the festival against simultaneous registration
+            // and team membership changes.
+            const festivalLock = await Festival.updateOne(
+                { _id: "UNIVERSITY_TECH_FESTIVAL" },
+                { $inc: { registrationVersion: 1 } },
+                { session }
+            );
+
+            if (festivalLock.matchedCount !== 1) {
+                throw new Error("Festival has not been configured.");
+            }
+
             const invitation = await TeamInvitation.findOne({
                 _id: invitationId,
                 recipient: req.user._id,
@@ -96,13 +108,11 @@ const respondToInvitation = async (req, res) => {
             }
 
             if (action === "Accept") {
-                const pendingCount = await TeamInvitation.countDocuments({
-                    team: team._id,
-                    status: "Pending"
-                }).session(session);
-
-                if (team.members.length + pendingCount > 4) {
-                    throw new Error("The team has no available member slot.");
+                // Only accepted members count toward the team limit.
+                if (team.members.length >= 4) {
+                    throw new Error(
+                        "The team has reached its maximum of four members."
+                    );
                 }
 
                 team.members.push({

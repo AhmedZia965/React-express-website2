@@ -55,6 +55,7 @@ const settleWaitingLists = async (festivalClock, session) => {
 
             // Division priority: B, A, C.
             // Within each division, earlier submissions come first.
+            // Submission sequence resolves identical timestamps.
             waitingEntries.sort((a, b) => {
                 const divisionA = divisionPriority[a.submissionDivision] || 4;
                 const divisionB = divisionPriority[b.submissionDivision] || 4;
@@ -73,6 +74,19 @@ const settleWaitingLists = async (festivalClock, session) => {
 
                 if (timeA !== timeB) {
                     return timeA - timeB;
+                }
+
+                const sequenceA = a.submissionSequence;
+                const sequenceB = b.submissionSequence;
+
+                if (
+                    sequenceA !== null &&
+                    sequenceA !== undefined &&
+                    sequenceB !== null &&
+                    sequenceB !== undefined &&
+                    sequenceA !== sequenceB
+                ) {
+                    return sequenceA - sequenceB;
                 }
 
                 return a._id.toString().localeCompare(b._id.toString());

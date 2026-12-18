@@ -26,6 +26,39 @@ const transferCaptain = async (req, res) => {
         let responseData;
 
         await session.withTransaction(async () => {
+            // Lock the festival against simultaneous registration
+            // and team membership changes.
+            const festivalLock = await Festival.updateOne(
+                { _id: "UNIVERSITY_TECH_FESTIVAL" },
+                { $inc: { registrationVersion: 1 } },
+                { session }
+            );
+
+            if (festivalLock.matchedCount !== 1) {
+                throw new Error("Festival has not been configured.");
+            }
+
+            const existingTeam = await EventRegistration.findOne({
+                _id: teamId,
+                entryType: "Team",
+                status: "Draft"
+            }).session(session);
+
+            if (!existingTeam) {
+                throw new Error("Draft team not found.");
+            }
+
+            // Lock the event before changing team leadership.
+            const eventLock = await Event.updateOne(
+                { _id: existingTeam.event },
+                { $inc: { registrationVersion: 1 } },
+                { session }
+            );
+
+            if (eventLock.matchedCount !== 1) {
+                throw new Error("Competition not found.");
+            }
+
             const team = await EventRegistration.findOne({
                 _id: teamId,
                 entryType: "Team",

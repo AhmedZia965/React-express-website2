@@ -32,6 +32,22 @@ const inviteTeamMember = async (req, res) => {
         let createdInvitation;
 
         await session.withTransaction(async () => {
+            // Lock the festival against simultaneous registration
+            // and team membership changes.
+            const festivalLock = await Festival.updateOne(
+                { _id: "UNIVERSITY_TECH_FESTIVAL" },
+                { $inc: { registrationVersion: 1 } },
+                { session }
+            );
+
+            if (festivalLock.matchedCount !== 1) {
+                const error = new Error(
+                    "Festival has not been configured."
+                );
+                error.statusCode = 404;
+                throw error;
+            }
+
             const team = await EventRegistration.findById(teamId)
                 .session(session);
 
@@ -138,20 +154,6 @@ const inviteTeamMember = async (req, res) => {
             if (alreadyMember) {
                 const error = new Error(
                     "This participant is already a team member."
-                );
-                error.statusCode = 409;
-                throw error;
-            }
-
-            // Count outstanding invitations to reserve team places.
-            const pendingCount = await TeamInvitation.countDocuments({
-                team: team._id,
-                status: "Pending"
-            }).session(session);
-
-            if (team.members.length + pendingCount >= 4) {
-                const error = new Error(
-                    "No invitation slots are available. The team has reached its maximum capacity including pending invitations."
                 );
                 error.statusCode = 400;
                 throw error;

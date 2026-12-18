@@ -84,6 +84,12 @@ const eventSchema = new mongoose.Schema(
         registrationVersion: {
             type: Number,
             default: 0
+        },
+
+        // Tracks the actual submission order within this event.
+        submissionSequence: {
+            type: Number,
+            default: 0
         }
     },
     {

@@ -85,6 +85,11 @@ const eventRegistrationSchema = new mongoose.Schema(
             default: null
         },
 
+        submissionSequence: {
+            type: Number,
+            default: null
+        },
+
         registrationDate: {
             type: Date,
             default: Date.now

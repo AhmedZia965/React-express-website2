@@ -4,7 +4,7 @@ import EventRegistration from "../../models/EventRegistration.js";
 
 const getEventEntries = async (req, res) => {
     try {
-        const { eventId } = req.params;
+        const { id: eventId } = req.params;
 
         const event = await Event.findOne({
             _id: eventId,

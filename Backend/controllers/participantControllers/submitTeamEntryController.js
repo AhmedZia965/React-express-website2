@@ -25,6 +25,18 @@ const submitTeamEntry = async (req, res) => {
         let responseData;
 
         await session.withTransaction(async () => {
+
+            // Lock the festival against simultaneous allowance changes.
+            const festivalLock = await Festival.updateOne(
+                { _id: "UNIVERSITY_TECH_FESTIVAL" },
+                { $inc: { registrationVersion: 1 } },
+                { session }
+            );
+
+            if (festivalLock.matchedCount !== 1) {
+                throw new Error("Festival has not been configured.");
+            }
+
             const team = await EventRegistration.findOne({
                 _id: teamId,
                 entryType: "Team",
@@ -150,6 +162,13 @@ const submitTeamEntry = async (req, res) => {
                 }
             }
 
+            const updatedEvent = await Event.findByIdAndUpdate(
+                event._id,
+                { $inc: { submissionSequence: 1 } },
+                { new: true, session }
+            );
+
+            team.submissionSequence = updatedEvent.submissionSequence;
             team.submittedAt = submissionTime;
             team.registrationDate = submissionTime;
             team.submissionDivision = captainMember.division;

@@ -23,6 +23,18 @@ const revokeInvitation = async (req, res) => {
         let responseData;
 
         await session.withTransaction(async () => {
+            // Lock the festival against simultaneous registration
+            // and team membership changes.
+            const festivalLock = await Festival.updateOne(
+                { _id: "UNIVERSITY_TECH_FESTIVAL" },
+                { $inc: { registrationVersion: 1 } },
+                { session }
+            );
+
+            if (festivalLock.matchedCount !== 1) {
+                throw new Error("Festival has not been configured.");
+            }
+
             const invitation = await TeamInvitation.findOne({
                 _id: invitationId,
                 status: "Pending"

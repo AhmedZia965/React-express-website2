@@ -37,6 +37,18 @@ const withdrawEntryOrganizer = async (req, res) => {
         let responseData;
 
         await session.withTransaction(async () => {
+
+            // Lock the festival against simultaneous allowance changes.
+            const festivalLock = await Festival.updateOne(
+                { _id: "UNIVERSITY_TECH_FESTIVAL" },
+                { $inc: { registrationVersion: 1 } },
+                { session }
+            );
+
+            if (festivalLock.matchedCount !== 1) {
+                throw new Error("Festival has not been configured.");
+            }
+
             const entry = await EventRegistration.findById(
                 registrationId
             ).session(session);

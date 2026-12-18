@@ -5,7 +5,7 @@ const getMyTeams = async (req, res) => {
     try {
         const teams = await EventRegistration.find({
             entryType: "Team",
-            status: "Draft",
+            status: { $in: ["Draft", "Waiting", "Confirmed"] },
             $or: [
                 { captain: req.user._id },
                 { "members.participant": req.user._id }
