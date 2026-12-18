@@ -16,10 +16,26 @@ import participantRoutes from "./routes/participantRoutes.js";
 
 const app = express();
 
+// Allowed Frontend Origins
+const allowedOrigins = [
+    "https://websitesecond.vercel.app"
+];
+
 // Middleware
 app.use(cors({
-    origin: "https://websitesecond.vercel.app"
+    origin: (origin, callback) => {
+        if (
+            !origin ||
+            allowedOrigins.includes(origin) ||
+            /^https:\/\/websitesecond-[a-z0-9-]+\.vercel\.app$/.test(origin)
+        ) {
+            callback(null, true);
+        } else {
+            callback(new Error("Not allowed by CORS"));
+        }
+    }
 }));
+
 app.use(express.json());
 
 // API Routes
