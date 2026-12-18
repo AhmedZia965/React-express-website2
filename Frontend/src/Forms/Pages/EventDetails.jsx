@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import axios from 'axios';
 
+import { useAuth } from '../../Context/AuthContext';
+
 import Navbar from '../LandingPage/Navbar';
 import Footer from '../LandingPage/Footer';
 import WorkshopRegistration from '../Participant/WorkshopRegistration';
@@ -11,6 +13,7 @@ import './EventDetails.css';
 
 function EventDetails() {
     const { id } = useParams();
+    const { isAuthenticated } = useAuth();
 
     const [event, setEvent] = useState(null);
     const [isLoading, setIsLoading] = useState(true);
@@ -22,8 +25,19 @@ function EventDetails() {
                 setIsLoading(true);
                 setError('');
 
+                const token = localStorage.getItem('token');
+
+                const config = token
+                    ? {
+                        headers: {
+                            Authorization: `Bearer ${token}`
+                        }
+                    }
+                    : {};
+
                 const response = await axios.get(
-                    `https://react-express-website2.onrender.com/api/events/${id}`
+                    `https://react-express-website2.onrender.com/api/events/${id}`,
+                    config
                 );
 
                 if (response.data.success) {
@@ -43,7 +57,18 @@ function EventDetails() {
         };
 
         fetchEventDetails();
-    }, [id]);
+    }, [id, isAuthenticated]);
+
+    const handleRegistrationSuccess = (registration) => {
+        setEvent((previousEvent) => ({
+            ...previousEvent,
+            myStatus: registration?.status || previousEvent.myStatus
+        }));
+    };
+
+    const myStatus = event?.myStatus && typeof event.myStatus === 'object'
+        ? event.myStatus.status
+        : event?.myStatus;
 
     return (
         <>
@@ -97,6 +122,23 @@ function EventDetails() {
                                     </p>
 
                                     <p>
+                                        <strong>Available Vacancies:</strong>{' '}
+                                        {event.vacancies ?? 'Not available'}
+                                    </p>
+
+                                    <p>
+                                        <strong>Waiting List:</strong>{' '}
+                                        {event.queueSize ?? 'Not available'}
+                                    </p>
+
+                                    {isAuthenticated && (
+                                        <p>
+                                            <strong>My Registration Status:</strong>{' '}
+                                            {myStatus || 'Not registered'}
+                                        </p>
+                                    )}
+
+                                    <p>
                                         <strong>Registration Fee:</strong>{' '}
                                         {event.fee === 0 ? 'Free' : `PKR ${event.fee}`}
                                     </p>
@@ -123,7 +165,10 @@ function EventDetails() {
                             </section>
 
                             {event.format === 'Workshop' && (
-                                <WorkshopRegistration event={event} />
+                                <WorkshopRegistration
+                                    event={event}
+                                    onRegistrationSuccess={handleRegistrationSuccess}
+                                />
                             )}
 
                             {event.format === 'Competition' && (

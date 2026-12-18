@@ -98,6 +98,10 @@ function WorkshopRegistration({ event, onRegistrationSuccess }) {
         );
     }
 
+    const myStatus = event.myStatus && typeof event.myStatus === 'object'
+        ? event.myStatus.status
+        : event.myStatus;
+
     return (
         <section className="workshop-registration">
 
@@ -139,6 +143,21 @@ function WorkshopRegistration({ event, onRegistrationSuccess }) {
                 <div>
                     <span>Capacity</span>
                     <strong>{event.capacity} participants</strong>
+                </div>
+
+                <div>
+                    <span>Available Vacancies</span>
+                    <strong>{event.vacancies ?? 'Not available'}</strong>
+                </div>
+
+                <div>
+                    <span>Waiting List</span>
+                    <strong>{event.queueSize ?? 'Not available'}</strong>
+                </div>
+
+                <div>
+                    <span>My Registration Status</span>
+                    <strong>{myStatus || 'Not registered'}</strong>
                 </div>
 
             </div>
