@@ -27,7 +27,7 @@ app.use(cors({
         if (
             !origin ||
             allowedOrigins.includes(origin) ||
-            /^https:\/\/websitesecond-[a-z0-9-]+\.vercel\.app$/.test(origin)
+            /^https:\/\/websitesecond-[a-z0-9]+-nuk-3batman\.vercel\.app$/.test(origin)
         ) {
             callback(null, true);
         } else {
