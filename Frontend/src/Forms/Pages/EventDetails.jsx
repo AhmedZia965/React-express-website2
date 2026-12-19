@@ -41,6 +41,9 @@ function EventDetails() {
                 );
 
                 if (response.data.success) {
+                    console.log('API Event Response:', response.data.event);
+                    console.log('Event MongoDB ID:', response.data.event?._id);
+
                     setEvent(response.data.event);
                 } else {
                     setError(response.data.message || 'Failed to load event details.');
