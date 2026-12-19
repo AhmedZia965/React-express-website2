@@ -41,9 +41,6 @@ function EventDetails() {
                 );
 
                 if (response.data.success) {
-                    console.log('API Event Response:', response.data.event);
-                    console.log('Event MongoDB ID:', response.data.event?._id);
-
                     setEvent(response.data.event);
                 } else {
                     setError(response.data.message || 'Failed to load event details.');
@@ -72,6 +69,17 @@ function EventDetails() {
     const myStatus = event?.myStatus && typeof event.myStatus === 'object'
         ? event.myStatus.status
         : event?.myStatus;
+
+    const formatSessionTime = (date) => {
+        if (!date) return 'Not available';
+
+        return new Date(date).toLocaleTimeString('en-PK', {
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: true,
+            timeZone: 'Asia/Karachi'
+        });
+    };
 
     return (
         <>
@@ -107,6 +115,9 @@ function EventDetails() {
                                     <span>{event.code}</span>
                                     <span>{event.format}</span>
                                     <span>{event.state}</span>
+                                    <span>
+                                        {event.isScheduled ? 'Scheduled' : 'Unscheduled'}
+                                    </span>
                                 </div>
 
                                 <h1>{event.title}</h1>
@@ -159,6 +170,44 @@ function EventDetails() {
                                             timeZone: 'Asia/Karachi'
                                         })}
                                     </p>
+                                </div>
+
+                                <div className="event-schedule-information">
+                                    <h3>Festival Schedule</h3>
+
+                                    {event.isScheduled ? (
+                                        <>
+                                            <p>
+                                                <strong>Festival Day:</strong>{' '}
+                                                Day {event.festivalDay}
+                                            </p>
+
+                                            <p>
+                                                <strong>Venue:</strong>{' '}
+                                                {event.venue?.name || 'Not available'}
+                                                {event.venue?.code
+                                                    ? ` (${event.venue.code})`
+                                                    : ''}
+                                            </p>
+
+                                            <p>
+                                                <strong>Session Start:</strong>{' '}
+                                                {formatSessionTime(event.sessionStart)}
+                                            </p>
+
+                                            <p>
+                                                <strong>Session End:</strong>{' '}
+                                                {formatSessionTime(event.sessionEnd)}
+                                            </p>
+                                        </>
+                                    ) : (
+                                        <p className="event-unscheduled-notice">
+                                            This event has not yet been assigned
+                                            a festival day, venue or session.
+                                            Registration remains subject to the
+                                            registration opening and closing times.
+                                        </p>
+                                    )}
                                 </div>
 
                                 <Link to="/events" className="back-events-button">

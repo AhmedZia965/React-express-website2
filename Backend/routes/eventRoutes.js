@@ -14,6 +14,15 @@ import getEventEntries from "../controllers/organizerControllers/getEventEntries
 import getEventWaitingList from "../controllers/organizerControllers/getEventWaitingListController.js";
 import withdrawEntryOrganizer from "../controllers/organizerControllers/withdrawEntryOrganizerController.js";
 
+import scheduleEvent from "../controllers/organizerControllers/scheduleEventController.js";
+import getEventSchedule from "../controllers/organizerControllers/getEventScheduleController.js";
+import getSchedulingOptions from "../controllers/organizerControllers/getSchedulingOptionsController.js";
+
+import openEventAttendance from "../controllers/organizerControllers/openEventAttendanceController.js";
+import getEventAttendance from "../controllers/organizerControllers/getEventAttendanceController.js";
+import updateEventAttendance from "../controllers/organizerControllers/updateEventAttendanceController.js";
+import finalizeEventAttendance from "../controllers/organizerControllers/finalizeEventAttendanceController.js";
+
 const router = express.Router();
 
 // Router-level protection
@@ -26,6 +35,17 @@ router.get("/", getOrganizerEvents);
 router.put("/:id", updateEvent);
 router.put("/:id/publish", publishEvent);
 router.put("/:id/unpublish", unpublishEvent);
+
+// Event scheduling
+router.get("/scheduling-options", getSchedulingOptions);
+router.put("/:id/schedule", scheduleEvent);
+router.get("/:id/schedule", getEventSchedule);
+
+// Event attendance
+router.post("/:id/attendance/open", openEventAttendance);
+router.get("/:id/attendance", getEventAttendance);
+router.put("/:id/attendance", updateEventAttendance);
+router.put("/:id/attendance/finalize", finalizeEventAttendance);
 
 // Event entry management
 router.get("/:id/entries", getEventEntries);

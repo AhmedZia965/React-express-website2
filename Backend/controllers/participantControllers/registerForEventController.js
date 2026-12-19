@@ -7,6 +7,8 @@ import EventRegistration from "../../models/EventRegistration.js";
 import Notification from "../../models/Notification.js";
 
 import settleWaitingLists from "../../utils/settleWaitingLists.js";
+import checkParticipantScheduleConflicts from "../../utils/checkParticipantScheduleConflicts.js";
+import createInvoiceForConfirmedEntry from "../../utils/createInvoiceForConfirmedEntry.js";
 
 const registerForEvent = async (req, res) => {
     const session = await mongoose.startSession();
@@ -128,6 +130,25 @@ const registerForEvent = async (req, res) => {
                         "You have reached the maximum of 5 confirmed festival entries."
                     );
                 }
+
+                // Prevent confirmation if the participant has
+                // another confirmed session at the same time.
+                const scheduleConflicts =
+                    await checkParticipantScheduleConflicts(
+                        event,
+                        [req.user._id],
+                        session
+                    );
+
+                if (scheduleConflicts.length > 0) {
+                    const conflictingEvents = scheduleConflicts
+                        .map(conflict => conflict.eventCode)
+                        .join(", ");
+
+                    throw new Error(
+                        `You cannot confirm this registration because you have an overlapping confirmed session: ${conflictingEvents}.`
+                    );
+                }
             }
 
             const submissionTime = new Date(currentTime);
@@ -152,6 +173,16 @@ const registerForEvent = async (req, res) => {
             });
 
             await registration.save({ session });
+
+            // Every immediately confirmed entry receives one invoice.
+            if (registration.status === "Confirmed") {
+                await createInvoiceForConfirmedEntry(
+                    registration,
+                    event,
+                    registration.confirmedAt,
+                    session
+                );
+            }
 
             const isConfirmed = registration.status === "Confirmed";
 

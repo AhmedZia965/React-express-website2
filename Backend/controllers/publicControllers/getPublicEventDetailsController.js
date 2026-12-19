@@ -18,7 +18,9 @@ const getPublicEventDetails = async (req, res) => {
         const event = await Event.findOne({
             _id: id,
             isPublished: true
-        }).populate("organizer", "name");
+        })
+            .populate("organizer", "name")
+            .populate("venue", "code name capacity");
 
         if (!event) {
             return res.status(404).json({
@@ -90,6 +92,12 @@ const getPublicEventDetails = async (req, res) => {
                 openingTime: event.openingTime,
                 closingTime: event.closingTime,
                 state,
+                festivalDay: event.festivalDay,
+                venue: event.venue,
+                sessionStart: event.sessionStart,
+                sessionEnd: event.sessionEnd,
+                isScheduled: event.isScheduled,
+                scheduleStatus: event.isScheduled ? "Scheduled" : "Unscheduled",
                 myStatus: myRegistration?.status || null,
                 organizer: event.organizer?.name || "Unknown"
             }

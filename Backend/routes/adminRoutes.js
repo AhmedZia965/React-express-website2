@@ -11,6 +11,17 @@ import filterUsers from "../controllers/adminControllers/filterUsersController.j
 import getAdminDashboard from "../controllers/adminControllers/adminDashboardController.js";
 import getAllEvents from "../controllers/adminControllers/getAllEventsController.js";
 import deleteEvent from "../controllers/adminControllers/deleteEventController.js";
+import cancelEvent from "../controllers/adminControllers/cancelEventController.js";
+
+import createVenue from "../controllers/adminControllers/createVenueController.js";
+import getVenues from "../controllers/adminControllers/getVenuesController.js";
+import updateVenue from "../controllers/adminControllers/updateVenueController.js";
+import deleteVenue from "../controllers/adminControllers/deleteVenueController.js";
+
+import getPendingPayments from "../controllers/adminControllers/getPendingPaymentsController.js";
+import verifyPayment from "../controllers/adminControllers/verifyPaymentController.js";
+import rejectPayment from "../controllers/adminControllers/rejectPaymentController.js";
+import recordRefund from "../controllers/adminControllers/recordRefundController.js";
 
 import {
     getFestivalClock,
@@ -29,12 +40,25 @@ router.get("/dashboard", getAdminDashboard);
 // Event management
 router.get("/events", getAllEvents);
 router.delete("/events/:id", deleteEvent);
+router.post("/events/:id/cancel", cancelEvent);
+
+// Venue management
+router.post("/venues", createVenue);
+router.get("/venues", getVenues);
+router.put("/venues/:id", updateVenue);
+router.delete("/venues/:id", deleteVenue);
 
 // User management
 router.post("/users", createUser);
 router.get("/users", getUsers);
 router.get("/users/search", searchUsers);
 router.get("/users/filter", filterUsers);
+
+// Payment management
+router.get("/payments/pending", getPendingPayments);
+router.put("/payments/:paymentId/verify", verifyPayment);
+router.put("/payments/:paymentId/reject", rejectPayment);
+router.post("/invoices/:invoiceId/refunds", recordRefund);
 
 // Festival Clock
 router.get("/festival-clock", getFestivalClock);

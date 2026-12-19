@@ -532,7 +532,7 @@ function ManageEvents() {
                                         {event.isPublished ? 'Published' : 'Draft'}
                                     </span>
 
-                                    {/* Publish / Unpublish Actions */}
+                                    {/* Publish / Unpublish / Schedule Actions */}
                                     <div className="event-actions">
 
                                         {!event.isPublished ? (
@@ -558,6 +558,15 @@ function ManageEvents() {
                                                     : 'Unpublish'}
                                             </button>
                                         )}
+
+                                        <Link
+                                            to={`/organizer/events/${event._id}/schedule`}
+                                            className="schedule-event-button"
+                                        >
+                                            {event.isScheduled
+                                                ? 'View / Reschedule'
+                                                : 'Schedule Event'}
+                                        </Link>
 
                                     </div>
                                 </div>

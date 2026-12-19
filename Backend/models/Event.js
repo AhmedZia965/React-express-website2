@@ -80,6 +80,72 @@ const eventSchema = new mongoose.Schema(
             default: false
         },
 
+        // Permanent cancellation state.
+        isCancelled: {
+            type: Boolean,
+            default: false
+        },
+
+        cancelledAt: {
+            type: Date,
+            default: null
+        },
+
+        cancellation: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "EventCancellation",
+            default: null
+        },
+
+        // Festival scheduling
+        festivalDay: {
+            type: Number,
+            min: 1,
+            max: 3,
+            validate: {
+                validator: function (value) {
+                    return value === null || Number.isInteger(value);
+                },
+                message: "Festival day must be a whole number."
+            },
+            default: null
+        },
+
+        venue: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "Venue",
+            default: null
+        },
+
+        sessionStart: {
+            type: Date,
+            default: null
+        },
+
+        sessionEnd: {
+            type: Date,
+            default: null
+        },
+
+        isScheduled: {
+            type: Boolean,
+            default: false
+        },
+
+        scheduleVersion: {
+            type: Number,
+            default: 0
+        },
+
+        // Three distinct judges assigned to a competition.
+        assignedJudges: {
+            type: [{
+                type: mongoose.Schema.Types.ObjectId,
+                ref: "User"
+            }],
+            default: []
+        },
+
         // Used to coordinate simultaneous registration changes.
         registrationVersion: {
             type: Number,

@@ -11,10 +11,14 @@ const getMyRegistrations = async (req, res) => {
                 { "originalMembers.participant": req.user._id }
             ]
         })
-            .populate(
-                "event",
-                "code title description format capacity fee openingTime closingTime isPublished"
-            )
+            .populate({
+                path: "event",
+                select: "code title description format capacity fee openingTime closingTime isPublished festivalDay venue sessionStart sessionEnd isScheduled",
+                populate: {
+                    path: "venue",
+                    select: "code name capacity"
+                }
+            })
             .populate(
                 "participant",
                 "name email division"

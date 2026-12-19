@@ -13,6 +13,7 @@ import festivalRoutes from "./routes/festivalRoutes.js";
 import adminRoutes from "./routes/adminRoutes.js";
 import publicEventRoutes from "./routes/publicEventRoutes.js";
 import participantRoutes from "./routes/participantRoutes.js";
+import publicFestivalRoutes from "./routes/publicFestivalRoutes.js";
 
 const app = express();
 
@@ -45,6 +46,7 @@ app.use("/api/festival", festivalRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/events", publicEventRoutes);
 app.use("/api/participant", participantRoutes);
+app.use("/api/public/festival", publicFestivalRoutes);
 
 // Test Route
 app.get("/", (req, res) => {

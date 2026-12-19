@@ -740,3 +740,87 @@
     opacity: 0.6;
     cursor: not-allowed;
 }
+
+
+/* VENUE MANAGEMENT */
+
+.admin-events-section .admin-config-form {
+    max-width: 850px;
+    margin-bottom: 35px;
+}
+
+.admin-events-section .admin-config-form h3 {
+    margin: 0 0 22px;
+    color: var(--text-primary);
+    font-size: 19px;
+}
+
+.admin-events-section .admin-config-form .admin-welcome-actions {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    margin-top: 10px;
+}
+
+.admin-events-section .admin-section-heading h3 {
+    margin: 0;
+    color: var(--text-primary);
+    font-size: 19px;
+}
+
+.admin-venue-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.admin-venue-edit-button {
+    padding: 8px 14px;
+    border: none;
+    border-radius: 7px;
+    background: var(--accent-primary);
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s ease;
+}
+
+.admin-venue-edit-button:hover:not(:disabled) {
+    background: var(--accent-hover);
+}
+
+.admin-venue-edit-button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.admin-venue-actions .admin-delete-event-button {
+    padding: 8px 14px;
+}
+
+.admin-events-section .form-error {
+    line-height: 1.6;
+}
+
+.admin-events-section .form-success {
+    margin-bottom: 15px;
+}
+
+@media (max-width: 600px) {
+    .admin-events-section .admin-config-form .admin-welcome-actions {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .admin-events-section .admin-config-form .admin-welcome-actions button {
+        width: 100%;
+    }
+
+    .admin-venue-actions {
+        flex-direction: column;
+        align-items: stretch;
+    }
+}

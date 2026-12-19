@@ -1,4 +1,3 @@
-
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../Context/AuthContext';
 
@@ -121,6 +120,44 @@ function ParticipantDashboard() {
 
                             <Link to="/participant/registrations">
                                 View Registrations →
+                            </Link>
+                        </div>
+
+                        {/* MY SCHEDULE CARD */}
+
+                        <div className="participant-card">
+                            <div className="participant-card-icon">
+                                🗓️
+                            </div>
+
+                            <h3>My Schedule</h3>
+
+                            <p>
+                                View your confirmed festival sessions,
+                                unscheduled commitments and waiting-list entries.
+                            </p>
+
+                            <Link to="/participant/schedule">
+                                View My Schedule →
+                            </Link>
+                        </div>
+
+                        {/* MY INVOICES CARD */}
+
+                        <div className="participant-card">
+                            <div className="participant-card-icon">
+                                💳
+                            </div>
+
+                            <h3>My Invoices</h3>
+
+                            <p>
+                                View your registration invoices, outstanding
+                                balances, payment history and payment status.
+                            </p>
+
+                            <Link to="/participant/invoices">
+                                View Invoices →
                             </Link>
                         </div>
 

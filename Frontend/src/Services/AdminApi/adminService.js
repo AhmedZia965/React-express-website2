@@ -1,4 +1,3 @@
-
 import axios from "axios";
 
 const BASE_URL = "https://react-express-website2.onrender.com/api";
@@ -40,6 +39,64 @@ export const getAdminEvents = async () => {
 export const deleteAdminEvent = async (eventId) => {
     const response = await axios.delete(
         `${BASE_URL}/admin/events/${eventId}`,
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};
+
+// Get All Venues
+export const getAdminVenues = async () => {
+    const response = await axios.get(
+        `${BASE_URL}/admin/venues`,
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};
+
+// Create Venue
+export const createAdminVenue = async (venueData) => {
+    const response = await axios.post(
+        `${BASE_URL}/admin/venues`,
+        venueData,
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};
+
+// Update Venue
+export const updateAdminVenue = async (venueId, venueData) => {
+    const response = await axios.put(
+        `${BASE_URL}/admin/venues/${venueId}`,
+        venueData,
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};
+
+// Delete Venue
+export const deleteAdminVenue = async (venueId) => {
+    const response = await axios.delete(
+        `${BASE_URL}/admin/venues/${venueId}`,
         {
             headers: {
                 Authorization: `Bearer ${getToken()}`
@@ -157,6 +214,50 @@ export const advanceFestivalClock = async (clockData) => {
     const response = await axios.put(
         `${BASE_URL}/festival/clock/advance`,
         clockData,
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};
+
+// Get Pending Payments
+export const getPendingPayments = async () => {
+    const response = await axios.get(
+        `${BASE_URL}/admin/payments/pending`,
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};
+
+// Verify Payment
+export const verifyPayment = async (paymentId) => {
+    const response = await axios.put(
+        `${BASE_URL}/admin/payments/${paymentId}/verify`,
+        {},
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};
+
+// Reject Payment
+export const rejectPayment = async (paymentId, reason) => {
+    const response = await axios.put(
+        `${BASE_URL}/admin/payments/${paymentId}/reject`,
+        { reason },
         {
             headers: {
                 Authorization: `Bearer ${getToken()}`

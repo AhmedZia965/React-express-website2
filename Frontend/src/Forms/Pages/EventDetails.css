@@ -267,3 +267,59 @@
         text-align: center;
     }
 }
+/* FESTIVAL SCHEDULE INFORMATION */
+
+.event-schedule-information {
+    margin-top: 28px;
+    margin-bottom: 25px;
+    padding: 22px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+}
+
+.event-schedule-information h3 {
+    margin: 0 0 18px;
+    color: var(--text-primary);
+    font-size: 20px;
+}
+
+.event-schedule-information p {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border-color);
+    color: var(--text-secondary);
+    font-size: 14px;
+    line-height: 1.6;
+}
+
+.event-schedule-information p:last-child {
+    border-bottom: none;
+}
+
+.event-schedule-information strong {
+    color: var(--text-primary);
+}
+
+.event-schedule-information .event-unscheduled-notice {
+    display: block;
+    color: var(--text-secondary);
+    line-height: 1.7;
+    border-bottom: none;
+}
+
+/* RESPONSIVE SCHEDULE */
+
+@media (max-width: 600px) {
+    .event-schedule-information {
+        padding: 17px;
+    }
+
+    .event-schedule-information p {
+        flex-direction: column;
+    }
+}

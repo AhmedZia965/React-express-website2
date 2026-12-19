@@ -205,3 +205,44 @@ export const markNotificationRead = async (notificationId) => {
 
     return response.data;
 };
+
+// Get Public Festival Information
+export const getPublicFestival = async () => {
+    const response = await axios.get(
+        `${BASE_URL}/public/festival`,
+        getAuthConfig()
+    );
+
+    return response.data;
+};
+
+// Get My Invoices
+export const getMyInvoices = async () => {
+    const response = await axios.get(
+        `${BASE_URL}/participant/invoices`,
+        getAuthConfig()
+    );
+
+    return response.data;
+};
+
+// Get Invoice Details and Payment History
+export const getInvoiceDetails = async (invoiceId) => {
+    const response = await axios.get(
+        `${BASE_URL}/participant/invoices/${invoiceId}`,
+        getAuthConfig()
+    );
+
+    return response.data;
+};
+
+// Submit Invoice Payment
+export const submitInvoicePayment = async (invoiceId, paymentData) => {
+    const response = await axios.post(
+        `${BASE_URL}/participant/invoices/${invoiceId}/payments`,
+        paymentData,
+        getAuthConfig()
+    );
+
+    return response.data;
+};

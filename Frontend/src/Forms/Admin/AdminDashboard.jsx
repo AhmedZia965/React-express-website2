@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
@@ -11,6 +10,10 @@ import {
     getAdminDashboard,
     getAdminEvents,
     deleteAdminEvent,
+    getAdminVenues,
+    createAdminVenue,
+    updateAdminVenue,
+    deleteAdminVenue,
     getFestivalConfig,
     updateFestivalConfig,
     advanceFestivalClock
@@ -46,6 +49,25 @@ const festivalSchema = z.object({
     path: ['endDate']
 });
 
+const venueSchema = z.object({
+    code: z.string()
+        .trim()
+        .min(1, 'Venue code is required.')
+        .regex(/^[A-Za-z0-9]+$/, 'Use letters and numbers only.'),
+
+    name: z.string()
+        .trim()
+        .min(2, 'Venue name must contain at least 2 characters.')
+        .max(100, 'Venue name cannot exceed 100 characters.'),
+
+    capacity: z.string()
+        .min(1, 'Venue capacity is required.')
+        .refine(
+            value => Number.isInteger(Number(value)) && Number(value) > 0,
+            'Capacity must be a positive whole number.'
+        )
+});
+
 function AdminDashboard() {
     const { user, logout } = useAuth();
     const navigate = useNavigate();
@@ -63,6 +85,14 @@ function AdminDashboard() {
     const [eventStatus, setEventStatus] = useState('All');
     const [eventFormat, setEventFormat] = useState('All');
     const [eventState, setEventState] = useState('All');
+
+    const [venues, setVenues] = useState([]);
+    const [venuesLoading, setVenuesLoading] = useState(true);
+    const [venuesError, setVenuesError] = useState('');
+    const [venueMessage, setVenueMessage] = useState('');
+    const [venueSubmitting, setVenueSubmitting] = useState(false);
+    const [editingVenueId, setEditingVenueId] = useState(null);
+    const [deletingVenueId, setDeletingVenueId] = useState(null);
 
     const [configLoading, setConfigLoading] = useState(true);
     const [configMessage, setConfigMessage] = useState('');
@@ -84,6 +114,21 @@ function AdminDashboard() {
             name: 'University Technology Festival',
             startDate: '',
             endDate: ''
+        }
+    });
+
+    const {
+        register: registerVenue,
+        handleSubmit: handleVenueSubmit,
+        reset: resetVenue,
+        setValue: setVenueValue,
+        formState: { errors: venueFormErrors }
+    } = useForm({
+        resolver: zodResolver(venueSchema),
+        defaultValues: {
+            code: '',
+            name: '',
+            capacity: ''
         }
     });
 
@@ -130,6 +175,26 @@ function AdminDashboard() {
         }
     };
 
+    const fetchVenues = async () => {
+        try {
+            setVenuesLoading(true);
+            setVenuesError('');
+
+            const response = await getAdminVenues();
+
+            if (response.success) {
+                setVenues(response.venues || []);
+            }
+        } catch (error) {
+            setVenuesError(
+                error.response?.data?.message ||
+                'Failed to load venues.'
+            );
+        } finally {
+            setVenuesLoading(false);
+        }
+    };
+
     // Delete Festival Event
     const handleDeleteEvent = async (event) => {
         const confirmed = window.confirm(
@@ -156,6 +221,132 @@ function AdminDashboard() {
             );
         } finally {
             setDeletingEventId(null);
+        }
+    };
+
+    // Create or Update Venue
+    const handleVenueSave = async (data) => {
+        setVenueMessage('');
+        setVenuesError('');
+
+        const venueData = {
+            code: data.code.trim().toUpperCase(),
+            name: data.name.trim(),
+            capacity: Number(data.capacity)
+        };
+
+        try {
+            setVenueSubmitting(true);
+
+            let response;
+
+            if (editingVenueId) {
+                response = await updateAdminVenue(
+                    editingVenueId,
+                    venueData
+                );
+            } else {
+                response = await createAdminVenue(venueData);
+            }
+
+            if (response.success) {
+                setVenueMessage(
+                    response.message ||
+                    (editingVenueId
+                        ? 'Venue updated successfully.'
+                        : 'Venue created successfully.')
+                );
+
+                setEditingVenueId(null);
+
+                resetVenue({
+                    code: '',
+                    name: '',
+                    capacity: ''
+                });
+
+                await fetchVenues();
+            }
+        } catch (error) {
+            setVenuesError(
+                error.response?.data?.message ||
+                'Failed to save venue.'
+            );
+        } finally {
+            setVenueSubmitting(false);
+        }
+    };
+
+    // Load Venue Details for Editing
+    const handleEditVenue = (venue) => {
+        setEditingVenueId(venue._id);
+        setVenueMessage('');
+        setVenuesError('');
+
+        setVenueValue('code', venue.code || '');
+        setVenueValue('name', venue.name || '');
+        setVenueValue('capacity', String(venue.capacity || ''));
+    };
+
+    // Cancel Venue Editing
+    const handleCancelVenueEdit = () => {
+        setEditingVenueId(null);
+
+        resetVenue({
+            code: '',
+            name: '',
+            capacity: ''
+        });
+
+        setVenueMessage('');
+        setVenuesError('');
+    };
+
+    // Delete Venue
+    const handleDeleteVenue = async (venue) => {
+        const confirmed = window.confirm(
+            `Are you sure you want to delete venue "${venue.name}" (${venue.code})?\n\nVenues assigned to scheduled events cannot be deleted.`
+        );
+
+        if (!confirmed) {
+            return;
+        }
+
+        try {
+            setDeletingVenueId(venue._id);
+            setVenueMessage('');
+            setVenuesError('');
+
+            const response = await deleteAdminVenue(venue._id);
+
+            if (response.success) {
+                setVenueMessage(
+                    response.message || 'Venue deleted successfully.'
+                );
+
+                if (editingVenueId === venue._id) {
+                    handleCancelVenueEdit();
+                }
+
+                await fetchVenues();
+            }
+        } catch (error) {
+            const affectedEvents = error.response?.data?.events;
+
+            let message =
+                error.response?.data?.message ||
+                'Failed to delete venue.';
+
+            if (affectedEvents?.length) {
+                message += '\nAffected events: ' +
+                    affectedEvents.map(event =>
+                        event.code || event.title || event._id
+                    ).join(', ');
+            }
+
+            setVenuesError(message);
+        } finally {
+            setDeletingVenueId(null);
         }
     };
 
@@ -191,6 +382,7 @@ function AdminDashboard() {
 
         fetchDashboard();
         fetchEvents();
+        fetchVenues();
         fetchConfig();
     }, [reset]);
 
@@ -558,9 +750,7 @@ function AdminDashboard() {
 
                                                 <td>{event.format}</td>
 
-                                                <td>
-                                                    PKR {event.fee}
-                                                </td>
+                                                <td>PKR {event.fee}</td>
 
                                                 <td>{event.capacity}</td>
 
@@ -595,6 +785,217 @@ function AdminDashboard() {
 
                     </section>
 
+                    {/* VENUE MANAGEMENT */}
+
+                    <section className="admin-events-section">
+
+                        <div className="admin-section-heading">
+                            <span>FESTIVAL MANAGEMENT</span>
+                            <h2>Venue Management</h2>
+                            <p>
+                                Create and manage festival venues and
+                                their seating capacities.
+                            </p>
+                        </div>
+
+                        <div className="admin-event-summary">
+                            <div>
+                                <strong>{venues.length}</strong>
+                                <span>Total Venues</span>
+                            </div>
+                        </div>
+
+                        <form
+                            className="admin-config-form"
+                            onSubmit={handleVenueSubmit(handleVenueSave)}
+                        >
+                            <h3>
+                                {editingVenueId ? 'Edit Venue' : 'Add New Venue'}
+                            </h3>
+
+                            <div className="admin-config-date-grid">
+
+                                <div className="admin-form-group">
+                                    <label htmlFor="venueCode">
+                                        Venue Code
+                                    </label>
+
+                                    <input
+                                        id="venueCode"
+                                        type="text"
+                                        placeholder="e.g. HALL01"
+                                        {...registerVenue('code')}
+                                    />
+
+                                    {venueFormErrors.code && (
+                                        <p className="form-error">
+                                            {venueFormErrors.code.message}
+                                        </p>
+                                    )}
+                                </div>
+
+                                <div className="admin-form-group">
+                                    <label htmlFor="venueName">
+                                        Venue Name
+                                    </label>
+
+                                    <input
+                                        id="venueName"
+                                        type="text"
+                                        placeholder="Enter venue name"
+                                        {...registerVenue('name')}
+                                    />
+
+                                    {venueFormErrors.name && (
+                                        <p className="form-error">
+                                            {venueFormErrors.name.message}
+                                        </p>
+                                    )}
+                                </div>
+
+                            </div>
+
+                            <div className="admin-form-group">
+                                <label htmlFor="venueCapacity">
+                                    Seating Capacity
+                                </label>
+
+                                <input
+                                    id="venueCapacity"
+                                    type="number"
+                                    min="1"
+                                    step="1"
+                                    placeholder="Enter total seats"
+                                    {...registerVenue('capacity')}
+                                />
+
+                                {venueFormErrors.capacity && (
+                                    <p className="form-error">
+                                        {venueFormErrors.capacity.message}
+                                    </p>
+                                )}
+                            </div>
+
+                            <p className="admin-config-hint">
+                                Capacity must be a positive whole number.
+                                Scheduled events must continue to fit within
+                                the venue's capacity.
+                            </p>
+
+                            {venuesError && (
+                                <p className="form-error" style={{ whiteSpace: 'pre-line' }}>
+                                    {venuesError}
+                                </p>
+                            )}
+
+                            {venueMessage && (
+                                <p className="form-success">
+                                    {venueMessage}
+                                </p>
+                            )}
+
+                            <div className="admin-venue-actions">
+                                <button
+                                    type="submit"
+                                    className="admin-save-button"
+                                    disabled={venueSubmitting}
+                                >
+                                    {venueSubmitting
+                                        ? 'Saving Venue...'
+                                        : editingVenueId
+                                            ? 'Update Venue'
+                                            : 'Create Venue'}
+                                </button>
+
+                                {editingVenueId && (
+                                    <button
+                                        type="button"
+                                        className="admin-delete-event-button"
+                                        onClick={handleCancelVenueEdit}
+                                        disabled={venueSubmitting}
+                                    >
+                                        Cancel Edit
+                                    </button>
+                                )}
+                            </div>
+                        </form>
+
+                        <div className="admin-section-heading">
+                            <h3>Existing Venues</h3>
+                        </div>
+
+                        {venuesLoading ? (
+                            <div className="admin-loading">
+                                Loading venues...
+                            </div>
+                        ) : venuesError && venues.length === 0 ? (
+                            <div className="admin-error">
+                                {venuesError}
+                            </div>
+                        ) : venues.length === 0 ? (
+                            <div className="admin-empty">
+                                <span>🏢</span>
+                                <h3>No Venues Found</h3>
+                                <p>
+                                    Create your first festival venue using
+                                    the form above.
+                                </p>
+                            </div>
+                        ) : (
+                            <div className="admin-events-table-wrapper">
+                                <table className="admin-events-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Venue Code</th>
+                                            <th>Venue Name</th>
+                                            <th>Seating Capacity</th>
+                                            <th>Actions</th>
+                                        </tr>
+                                    </thead>
+
+                                    <tbody>
+                                        {venues.map(venue => (
+                                            <tr key={venue._id}>
+                                                <td>
+                                                    <strong>{venue.code}</strong>
+                                                </td>
+
+                                                <td>{venue.name}</td>
+
+                                                <td>{venue.capacity} seats</td>
+
+                                                <td>
+                                                    <div className="admin-venue-actions">
+                                                        <button
+                                                            type="button"
+                                                            className="admin-venue-edit-button"
+                                                            onClick={() => handleEditVenue(venue)}
+                                                            disabled={venueSubmitting || deletingVenueId === venue._id}
+                                                        >
+                                                            Edit
+                                                        </button>
+
+                                                        <button
+                                                            type="button"
+                                                            className="admin-delete-event-button"
+                                                            onClick={() => handleDeleteVenue(venue)}
+                                                            disabled={deletingVenueId === venue._id || venueSubmitting}
+                                                        >
+                                                            {deletingVenueId === venue._id
+                                                                ? 'Deleting...'
+                                                                : 'Delete'}
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+
+                    </section>
+
                     {/* QUICK MANAGEMENT LINKS */}
 
                     <section className="admin-quick-links">
@@ -612,6 +1013,15 @@ function AdminDashboard() {
                                 <div>
                                     <h3>User Management</h3>
                                     <p>Create and manage organizer and judge accounts.</p>
+                                </div>
+                                <strong>→</strong>
+                            </Link>
+
+                            <Link to="/admin/payments" className="admin-quick-card">
+                                <span>💳</span>
+                                <div>
+                                    <h3>Payment Review</h3>
+                                    <p>Review, verify, and reject participant payment submissions.</p>
                                 </div>
                                 <strong>→</strong>
                             </Link>

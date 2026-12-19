@@ -3,6 +3,9 @@ import Event from "../models/Event.js";
 import EventRegistration from "../models/EventRegistration.js";
 import Notification from "../models/Notification.js";
 
+import checkParticipantScheduleConflicts from "./checkParticipantScheduleConflicts.js";
+import createInvoiceForConfirmedEntry from "./createInvoiceForConfirmedEntry.js";
+
 const divisionPriority = {
     B: 1,
     A: 2,
@@ -13,6 +16,7 @@ const settleWaitingLists = async (festivalClock, session) => {
     try {
         const events = await Event.find({
             isPublished: true,
+            isCancelled: false,
             openingTime: { $lte: festivalClock },
             closingTime: { $gt: festivalClock }
         })
@@ -162,6 +166,19 @@ const settleWaitingLists = async (festivalClock, session) => {
                     continue;
                 }
 
+                // A scheduled event cannot be confirmed if any member
+                // has another confirmed session at the same time.
+                const scheduleConflicts =
+                    await checkParticipantScheduleConflicts(
+                        lockedEvent,
+                        uniqueMemberIds,
+                        session
+                    );
+
+                if (scheduleConflicts.length > 0) {
+                    continue;
+                }
+
                 entry.status = "Confirmed";
                 entry.confirmedAt = new Date(festivalClock);
 
@@ -170,6 +187,14 @@ const settleWaitingLists = async (festivalClock, session) => {
                 }
 
                 await entry.save({ session });
+
+                // Create the invoice using the actual promotion time.
+                await createInvoiceForConfirmedEntry(
+                    entry,
+                    lockedEvent,
+                    entry.confirmedAt,
+                    session
+                );
 
                 const notifications = uniqueMemberIds.map(memberId => ({
                     recipient: memberId,

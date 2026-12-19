@@ -16,9 +16,11 @@ const getPublicEvents = async (req, res) => {
 
         const currentTime = festival.festivalClock;
 
-        const events = await Event.find({ isPublished: true }).select(
-            "code title format fee capacity openingTime closingTime"
-        );
+        const events = await Event.find({ isPublished: true })
+            .select(
+                "code title format fee capacity openingTime closingTime festivalDay venue sessionStart sessionEnd isScheduled"
+            )
+            .populate("venue", "code name capacity");
 
         const formattedEvents = await Promise.all(
             events.map(async (event) => {
@@ -71,6 +73,12 @@ const getPublicEvents = async (req, res) => {
                     openingTime: event.openingTime,
                     closingTime: event.closingTime,
                     state,
+                    festivalDay: event.festivalDay,
+                    venue: event.venue,
+                    sessionStart: event.sessionStart,
+                    sessionEnd: event.sessionEnd,
+                    isScheduled: event.isScheduled,
+                    scheduleStatus: event.isScheduled ? "Scheduled" : "Unscheduled",
                     myStatus: myRegistration?.status || null
                 };
             })

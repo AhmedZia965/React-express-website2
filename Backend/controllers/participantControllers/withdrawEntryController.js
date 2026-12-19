@@ -5,8 +5,10 @@ import EventRegistration from "../../models/EventRegistration.js";
 import Event from "../../models/Event.js";
 import Festival from "../../models/Festival.js";
 import Notification from "../../models/Notification.js";
+import AuditLog from "../../models/AuditLog.js";
 
 import settleWaitingLists from "../../utils/settleWaitingLists.js";
+import processWithdrawalRefund from "../../utils/processWithdrawalRefund.js";
 
 const withdrawEntry = async (req, res) => {
     const session = await mongoose.startSession();
@@ -81,6 +83,10 @@ const withdrawEntry = async (req, res) => {
                 throw new Error("Event not found.");
             }
 
+            if (event.isCancelled) {
+                throw new Error("This event has been cancelled.");
+            }
+
             const festival = await Festival.findOne().session(session);
 
             if (!festival) {
@@ -109,6 +115,36 @@ const withdrawEntry = async (req, res) => {
 
             await entry.save({ session });
 
+            // Calculate and preserve the voluntary withdrawal refund.
+            const refundResult = await processWithdrawalRefund({
+                entry,
+                event,
+                actor: req.user._id,
+                currentTime,
+                reason: "VoluntaryWithdrawal",
+                session
+            });
+
+            await AuditLog.create(
+                [{
+                    actorType: "User",
+                    actor: req.user._id,
+                    action: "ParticipantWithdrawal",
+                    entityType: "EventRegistration",
+                    entity: entry._id,
+                    event: event._id,
+                    occurredAt: currentTime,
+                    before: {
+                        status: previousStatus
+                    },
+                    after: {
+                        status: entry.status,
+                        withdrawnAt: entry.withdrawnAt
+                    }
+                }],
+                { session }
+            );
+
             const recipients = entry.entryType === "Team"
                 ? [
                     ...new Set(
@@ -131,6 +167,10 @@ const withdrawEntry = async (req, res) => {
                 message: entry.entryType === "Team"
                     ? `The entry for team ${entry.teamName} has been withdrawn from ${event.title}.`
                     : `Your registration for ${event.title} has been withdrawn.`,
+                details: {
+                    refundEntitlement: refundResult.refundEntitlement,
+                    refundDue: refundResult.refundDue
+                },
                 occurredAt: currentTime,
                 notificationKey:
                     `${entry._id}:EntryWithdrawn:${recipient}`
@@ -152,6 +192,7 @@ const withdrawEntry = async (req, res) => {
                 previousStatus,
                 status: entry.status,
                 withdrawnAt: entry.withdrawnAt,
+                refund: refundResult,
                 promotedCount: settlementResult.promotedCount
             };
         });

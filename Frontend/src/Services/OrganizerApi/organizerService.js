@@ -134,3 +134,105 @@ export const getHomeData = async () => {
     const response = await axios.get(`${BASE_URL}/events/home`);
     return response.data;
 };
+
+// Get Scheduling Options (Venues and Judges)
+export const getSchedulingOptions = async () => {
+    const response = await axios.get(
+        `${BASE_URL}/organizer/events/scheduling-options`,
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};
+
+// Get Current Event Schedule
+export const getEventSchedule = async (eventId) => {
+    const response = await axios.get(
+        `${BASE_URL}/organizer/events/${eventId}/schedule`,
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};
+
+// Schedule or Reschedule Event
+export const scheduleEvent = async (eventId, scheduleData) => {
+    const response = await axios.put(
+        `${BASE_URL}/organizer/events/${eventId}/schedule`,
+        scheduleData,
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};
+
+// Open Event Attendance
+export const openEventAttendance = async (eventId) => {
+    const response = await axios.post(
+        `${BASE_URL}/organizer/events/${eventId}/attendance/open`,
+        {},
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};
+
+// Get Event Attendance
+export const getEventAttendance = async (eventId) => {
+    const response = await axios.get(
+        `${BASE_URL}/organizer/events/${eventId}/attendance`,
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};
+
+// Update Event Attendance
+export const updateEventAttendance = async (eventId, updates) => {
+    const response = await axios.put(
+        `${BASE_URL}/organizer/events/${eventId}/attendance`,
+        { updates },
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};
+
+// Finalize Event Attendance
+export const finalizeEventAttendance = async (eventId) => {
+    const response = await axios.put(
+        `${BASE_URL}/organizer/events/${eventId}/attendance/finalize`,
+        {},
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};

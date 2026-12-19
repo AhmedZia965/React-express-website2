@@ -254,6 +254,27 @@ function OrganizerDashboard() {
 
                         </div>
 
+                        {/* Attendance Management */}
+                        <div className="organizer-card">
+
+                            <div className="organizer-card-icon">
+                                📋
+                            </div>
+
+                            <h3>Attendance Management</h3>
+
+                            <p>
+                                Open attendance for scheduled events,
+                                mark confirmed participants present
+                                or absent, and finalize attendance.
+                            </p>
+
+                            <Link to="/organizer/attendance">
+                                Manage Attendance →
+                            </Link>
+
+                        </div>
+
                         {/* Account Information */}
                         <div className="organizer-card">
 

@@ -8,6 +8,8 @@ import TeamInvitation from "../../models/TeamInvitation.js";
 import Notification from "../../models/Notification.js";
 
 import settleWaitingLists from "../../utils/settleWaitingLists.js";
+import checkParticipantScheduleConflicts from "../../utils/checkParticipantScheduleConflicts.js";
+import createInvoiceForConfirmedEntry from "../../utils/createInvoiceForConfirmedEntry.js";
 
 const submitTeamEntry = async (req, res) => {
     const session = await mongoose.startSession();
@@ -160,6 +162,29 @@ const submitTeamEntry = async (req, res) => {
                         );
                     }
                 }
+
+                // Prevent team confirmation if any member has
+                // another confirmed session at the same time.
+                const scheduleConflicts =
+                    await checkParticipantScheduleConflicts(
+                        event,
+                        memberIds,
+                        session
+                    );
+
+                if (scheduleConflicts.length > 0) {
+                    const conflictingEvents = [
+                        ...new Set(
+                            scheduleConflicts.map(
+                                conflict => conflict.eventCode
+                            )
+                        )
+                    ].join(", ");
+
+                    throw new Error(
+                        `The team cannot be confirmed because one or more members have overlapping confirmed sessions: ${conflictingEvents}.`
+                    );
+                }
             }
 
             const updatedEvent = await Event.findByIdAndUpdate(
@@ -174,6 +199,14 @@ const submitTeamEntry = async (req, res) => {
             team.submissionDivision = captainMember.division;
             team.rosterLocked = true;
 
+            // Preserve the exact roster submitted by the captain.
+            team.originalMembers = team.members.map(member => ({
+                participant: member.participant,
+                division: member.division
+            }));
+
+            team.originalCaptain = team.captain;
+
             if (hasVacancy) {
                 team.status = "Confirmed";
                 team.confirmedAt = submissionTime;
@@ -183,6 +216,16 @@ const submitTeamEntry = async (req, res) => {
             }
 
             await team.save({ session });
+
+            // Create an invoice only for an immediately confirmed entry.
+            if (team.status === "Confirmed") {
+                await createInvoiceForConfirmedEntry(
+                    team,
+                    event,
+                    team.confirmedAt,
+                    session
+                );
+            }
 
             // Find pending invitations belonging to this team
             // and other teams in this same competition that were
@@ -204,7 +247,6 @@ const submitTeamEntry = async (req, res) => {
                     invitation => invitation._id
                 );
 
-                // Expire all affected invitations while retaining history.
                 await TeamInvitation.updateMany(
                     {
                         _id: { $in: invitationIds },
@@ -219,7 +261,6 @@ const submitTeamEntry = async (req, res) => {
                     { session }
                 );
 
-                // Notify every affected invitee.
                 const invitationNotifications = pendingInvitations.map(
                     invitation => ({
                         recipient: invitation.recipient,

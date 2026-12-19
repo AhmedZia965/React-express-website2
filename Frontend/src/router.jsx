@@ -9,15 +9,20 @@ import Register from './Forms/Pages/Register';
 
 import AdminDashboard from './Forms/Admin/AdminDashboard';
 import Users from './Forms/Admin/Users';
+import Payments from './Forms/Admin/Payments';
 
 import OrganizerDashboard from './Forms/Organizer/OrganizerDashboard';
 import ManageEvents from './Forms/Organizer/ManageEvents';
+import ScheduleEvent from './Forms/Organizer/ScheduleEvent';
 import EventEntries from './Forms/Organizer/EventEntries';
 import WaitingList from './Forms/Organizer/WaitingList';
 import OrganizerWithdrawEntry from './Forms/Organizer/WithdrawEntry';
+import Attendance from './Forms/Organizer/Attendance';
 
 import ParticipantDashboard from './Forms/Participant/ParticipantDashboard';
 import MyProfile from './Forms/Participant/MyProfile';
+import MySchedule from './Forms/Participant/MySchedule';
+import Invoices from './Forms/Participant/Invoices';
 import CreateTeam from './Forms/Participant/CreateTeam';
 import InviteTeamMember from './Forms/Participant/InviteTeamMember';
 import InvitationResponse from './Forms/Participant/InvitationResponse';
@@ -66,6 +71,10 @@ const router = createBrowserRouter([
                 path: '/admin/users',
                 element: <Users />,
             },
+            {
+                path: '/admin/payments',
+                element: <Payments />,
+            },
         ],
     },
 
@@ -82,6 +91,10 @@ const router = createBrowserRouter([
                 element: <ManageEvents />,
             },
             {
+                path: '/organizer/events/:eventId/schedule',
+                element: <ScheduleEvent />,
+            },
+            {
                 path: '/organizer/events/:eventId/entries',
                 element: <EventEntries />,
             },
@@ -92,6 +105,10 @@ const router = createBrowserRouter([
             {
                 path: '/organizer/events/:eventId/withdraw',
                 element: <OrganizerWithdrawEntry />,
+            },
+            {
+                path: '/organizer/attendance',
+                element: <Attendance />,
             },
         ],
     },
@@ -107,6 +124,14 @@ const router = createBrowserRouter([
             {
                 path: '/participant/profile',
                 element: <MyProfile />,
+            },
+            {
+                path: '/participant/schedule',
+                element: <MySchedule />,
+            },
+            {
+                path: '/participant/invoices',
+                element: <Invoices />,
             },
             {
                 path: '/participant/create-team',

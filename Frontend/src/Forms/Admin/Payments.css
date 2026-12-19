@@ -1,0 +1,181 @@
+.payments-content {
+    margin-top: 45px;
+}
+
+.payments-summary {
+    margin-bottom: 25px;
+}
+
+.payments-summary > div {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-width: 220px;
+    padding: 20px;
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    background: var(--bg-card);
+}
+
+.payments-summary strong {
+    color: var(--text-primary);
+    font-size: 28px;
+}
+
+.payments-summary span {
+    color: var(--text-secondary);
+    font-size: 13px;
+}
+
+.payments-back-button {
+    padding: 10px 18px;
+    border-radius: 8px;
+    background: var(--accent-primary);
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.payments-back-button:hover {
+    background: var(--accent-hover);
+}
+
+.payments-table {
+    min-width: 1050px;
+}
+
+.payments-participant,
+.payments-event,
+.payments-entry {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 120px;
+}
+
+.payments-participant strong,
+.payments-event strong,
+.payments-entry strong {
+    color: var(--text-primary);
+    font-size: 13px;
+}
+
+.payments-participant span,
+.payments-event span,
+.payments-entry span {
+    color: var(--text-secondary);
+    font-size: 11px;
+    overflow-wrap: anywhere;
+}
+
+.payments-reference {
+    overflow-wrap: anywhere;
+    font-size: 12px;
+}
+
+.payments-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.payments-verify-button,
+.payments-reject-button,
+.payments-cancel-button {
+    padding: 9px 13px;
+    border: none;
+    border-radius: 7px;
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.payments-verify-button {
+    background: #059669;
+}
+
+.payments-verify-button:hover:not(:disabled) {
+    background: #047857;
+}
+
+.payments-reject-button {
+    background: #dc2626;
+}
+
+.payments-reject-button:hover:not(:disabled) {
+    background: #b91c1c;
+}
+
+.payments-cancel-button {
+    background: #64748b;
+}
+
+.payments-verify-button:disabled,
+.payments-reject-button:disabled,
+.payments-cancel-button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.payments-success {
+    margin-bottom: 20px;
+    padding: 13px;
+    border: 1px solid rgba(16, 185, 129, 0.2);
+    border-radius: 8px;
+    background: rgba(16, 185, 129, 0.1);
+    color: #10b981;
+    font-size: 13px;
+}
+
+.payments-rejection-section {
+    margin-top: 35px;
+    padding: 30px;
+    border: 1px solid var(--border-color);
+    border-radius: 16px;
+    background: var(--bg-card);
+}
+
+.payments-rejection-form {
+    max-width: 750px;
+}
+
+.payments-rejection-form textarea {
+    width: 100%;
+    padding: 13px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    outline: none;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 14px;
+    resize: vertical;
+}
+
+.payments-rejection-form textarea:focus {
+    border-color: var(--accent-primary);
+}
+
+@media (max-width: 600px) {
+    .payments-rejection-section {
+        padding: 20px;
+    }
+
+    .payments-actions {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .payments-actions button {
+        width: 100%;
+    }
+
+    .admin-welcome-actions {
+        align-items: flex-start;
+    }
+}

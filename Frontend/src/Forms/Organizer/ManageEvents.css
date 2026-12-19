@@ -369,3 +369,23 @@
         width: 100%;
     }
 }
+
+.schedule-event-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 16px;
+    border: none;
+    border-radius: 7px;
+    background: var(--accent-primary);
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background 0.2s ease;
+}
+
+.schedule-event-button:hover {
+    background: var(--accent-hover);
+}

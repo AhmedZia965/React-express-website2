@@ -1,4 +1,3 @@
-
 import express from "express";
 
 import authMiddleware from "../middleware/authMiddleware.js";
@@ -8,6 +7,9 @@ import getProfile from "../controllers/participantControllers/getProfileControll
 import updateProfile from "../controllers/participantControllers/updateProfileController.js";
 import registerForEvent from "../controllers/participantControllers/registerForEventController.js";
 import getMyRegistrations from "../controllers/participantControllers/getMyRegistrationsController.js";
+import getMyInvoices from "../controllers/participantControllers/getMyInvoicesController.js";
+import getInvoiceDetails from "../controllers/participantControllers/getInvoiceDetailsController.js";
+import submitPayment from "../controllers/participantControllers/submitPaymentController.js";
 import createTeam from "../controllers/participantControllers/createTeamController.js";
 import getMyTeams from "../controllers/participantControllers/getMyTeamsController.js";
 import inviteTeamMember from "../controllers/participantControllers/inviteTeamMemberController.js";
@@ -31,6 +33,10 @@ router.put("/profile", updateProfile);
 
 router.post("/registrations", registerForEvent);
 router.get("/registrations", getMyRegistrations);
+
+router.get("/invoices", getMyInvoices);
+router.get("/invoices/:invoiceId", getInvoiceDetails);
+router.post("/invoices/:invoiceId/payments", submitPayment);
 
 router.post("/teams", createTeam);
 router.get("/teams", getMyTeams);

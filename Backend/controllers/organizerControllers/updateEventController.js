@@ -1,6 +1,6 @@
-
 import Event from "../../models/Event.js";
 import Festival from "../../models/Festival.js";
+import Venue from "../../models/Venue.js";
 
 const getPKTDate = (date) => {
     return new Intl.DateTimeFormat("en-CA", {
@@ -166,6 +166,31 @@ const updateEvent = async (req, res) => {
                 success: false,
                 message: "Event opening and closing times must fall within the festival period."
             });
+        }
+
+        // A scheduled event must keep fitting its allocated venue.
+        if (event.isScheduled && event.venue) {
+            if (event.isModified("format")) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Format cannot be changed after an event has been scheduled."
+                });
+            }
+
+            if (event.isModified("capacity")) {
+                const venue = await Venue.findById(event.venue);
+
+                const requiredSeats = event.format === "Competition"
+                    ? event.capacity * 4
+                    : event.capacity;
+
+                if (!venue || venue.capacity < requiredSeats) {
+                    return res.status(400).json({
+                        success: false,
+                        message: `This event would require ${requiredSeats} seats, but its venue${venue ? ` ${venue.code} has only ${venue.capacity}` : " was not found"}.`
+                    });
+                }
+            }
         }
 
         await event.save();

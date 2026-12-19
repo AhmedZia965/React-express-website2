@@ -68,7 +68,16 @@ const notificationSchema = new mongoose.Schema(
                 "InvitationDeclined",
                 "InvitationExpired",
                 "TeamMemberLeft",
-                "CaptainTransferred"
+                "CaptainTransferred",
+                "EventScheduled",
+                "EventRescheduled",
+                "PaymentSubmitted",
+                "PaymentVerified",
+                "PaymentRejected",
+                "PaymentVoided",
+                "RefundRecorded",
+                "RefundEntitlementUpdated",
+                "EventCancelled"
             ],
             required: true
         },
