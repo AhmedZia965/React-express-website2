@@ -17,7 +17,10 @@ function Navbar() {
       case 'Participant':
         return [
           { to: '/participant', label: 'Dashboard' },
-          { to: '/participant/profile', label: 'My Profile' }
+          { to: '/participant/profile', label: 'My Profile' },
+          { to: '/participant/schedule', label: 'My Schedule' },
+          { to: '/participant/registrations', label: 'My Registrations' },
+          { to: '/participant/withdraw-entry', label: 'Withdraw Entry' }
         ];
 
       case 'Organizer':

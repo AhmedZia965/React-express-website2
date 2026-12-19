@@ -10,6 +10,10 @@ import Notification from "../../models/Notification.js";
 import settleWaitingLists from "../../utils/settleWaitingLists.js";
 import checkParticipantScheduleConflicts from "../../utils/checkParticipantScheduleConflicts.js";
 import createInvoiceForConfirmedEntry from "../../utils/createInvoiceForConfirmedEntry.js";
+import {
+    countConfirmedEntries,
+    MAXIMUM_CONFIRMED_ENTRIES
+} from "../../utils/confirmedAllowance.js";
 
 const submitTeamEntry = async (req, res) => {
     const session = await mongoose.startSession();
@@ -152,15 +156,9 @@ const submitTeamEntry = async (req, res) => {
             if (hasVacancy) {
                 for (const memberId of memberIds) {
                     const confirmedCount =
-                        await EventRegistration.countDocuments({
-                            status: "Confirmed",
-                            $or: [
-                                { participant: memberId },
-                                { "members.participant": memberId }
-                            ]
-                        }).session(session);
+                        await countConfirmedEntries(memberId, session);
 
-                    if (confirmedCount >= 5) {
+                    if (confirmedCount >= MAXIMUM_CONFIRMED_ENTRIES) {
                         throw new Error(
                             "A team member has reached the maximum of 5 confirmed festival entries."
                         );
@@ -287,7 +285,7 @@ const submitTeamEntry = async (req, res) => {
 
                 await Notification.create(
                     invitationNotifications,
-                    { session }
+                    { session, ordered: true }
                 );
             }
 
@@ -313,7 +311,7 @@ const submitTeamEntry = async (req, res) => {
             }));
 
             if (notifications.length > 0) {
-                await Notification.create(notifications, { session });
+                await Notification.create(notifications, { session, ordered: true });
             }
 
             responseData = {

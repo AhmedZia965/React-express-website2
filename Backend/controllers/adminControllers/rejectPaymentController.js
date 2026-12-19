@@ -123,7 +123,7 @@ const rejectPayment = async (req, res) => {
             }));
 
             if (notifications.length > 0) {
-                await Notification.create(notifications, { session });
+                await Notification.create(notifications, { session, ordered: true });
             }
 
             responseData = {

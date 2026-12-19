@@ -5,7 +5,12 @@ import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 
 import { useAuth } from '../../Context/AuthContext';
-import { registerForEvent } from '../../Services/ParticipantApi/participantService';
+import { Link } from 'react-router-dom';
+import {
+    registerForEvent,
+    formatRegistrationError,
+    extractServerMessage
+} from '../../Services/ParticipantApi/participantService';
 
 import './WorkshopRegistration.css';
 
@@ -42,40 +47,62 @@ function WorkshopRegistration({ event, onRegistrationSuccess }) {
             setMessage('');
             setMessageType('');
 
-            console.log('Workshop event:', event);
-            console.log('Workshop event ID:', event?._id);
-
             const response = await registerForEvent({
-                eventId: event.id
+                eventId: event._id || event.id
             });
 
             if (!response.success) {
-                setMessage(
-                    response.message || 'Unable to complete registration.'
-                );
+                setMessage(formatRegistrationError(
+                    response,
+                    'Unable to complete registration.'
+                ));
                 setMessageType('error');
                 return;
             }
 
-            const status = response.registration?.status;
+            const registration = response.registration || {};
+            const status = registration.status;
+            const serverMessage = extractServerMessage(response, '');
+            const queuePosition =
+                registration.queuePosition ??
+                registration.waitingPosition ??
+                response.queuePosition;
 
-            setMessage(
-                status === 'Confirmed'
-                    ? 'Your workshop registration has been confirmed successfully.'
-                    : 'The workshop is full. You have been added to its waiting list.'
-            );
-
-            setMessageType('success');
+            if (status === 'Waiting') {
+                setMessage(
+                    'Waiting list — not confirmed yet. ' +
+                    (serverMessage ||
+                        'This workshop could not confirm a place for ' +
+                        'you, so you have been added to its waiting list.') +
+                    (queuePosition !== null &&
+                    queuePosition !== undefined
+                        ? ` Your queue position is #${queuePosition}.`
+                        : '')
+                );
+                setMessageType('waiting');
+            } else if (status === 'Confirmed') {
+                setMessage(
+                    'Confirmed — your workshop registration is confirmed. ' +
+                    serverMessage
+                );
+                setMessageType('success');
+            } else {
+                setMessage(
+                    serverMessage ||
+                    `Registration submitted with status: ${status || 'unknown'}.`
+                );
+                setMessageType('success');
+            }
 
             if (onRegistrationSuccess) {
                 onRegistrationSuccess(response.registration);
             }
 
         } catch (error) {
-            setMessage(
-                error.response?.data?.message ||
+            setMessage(formatRegistrationError(
+                error,
                 'Unable to register for this workshop. Please try again.'
-            );
+            ));
 
             setMessageType('error');
 
@@ -104,6 +131,18 @@ function WorkshopRegistration({ event, onRegistrationSuccess }) {
     const myStatus = event.myStatus && typeof event.myStatus === 'object'
         ? event.myStatus.status
         : event.myStatus;
+
+    const myQueuePosition = event.myStatus &&
+        typeof event.myStatus === 'object'
+        ? event.myStatus.queuePosition ?? event.myStatus.waitingPosition
+        : null;
+
+    const registrationClosed =
+        event.isCancelled ||
+        (event.state && event.state !== 'Open');
+
+    const alreadyRegistered =
+        myStatus === 'Confirmed' || myStatus === 'Waiting';
 
     return (
         <section className="workshop-registration">
@@ -165,6 +204,36 @@ function WorkshopRegistration({ event, onRegistrationSuccess }) {
 
             </div>
 
+            {event.isCancelled ? (
+                <div className="workshop-registration-message error">
+                    Event cancelled: this workshop has been cancelled and
+                    registration is no longer available.
+                </div>
+            ) : registrationClosed ? (
+                <div className="workshop-registration-message error">
+                    Registration closed: registration for this workshop is
+                    currently {event.state || 'closed'}, so new entries
+                    cannot be accepted.
+                </div>
+            ) : myStatus === 'Waiting' ? (
+                <div className="workshop-registration-message waiting">
+                    Waiting list — not confirmed yet. You are already on
+                    this workshop&apos;s waiting list
+                    {myQueuePosition !== null &&
+                    myQueuePosition !== undefined
+                        ? ` at queue position #${myQueuePosition}`
+                        : ''}
+                    .{' '}
+                    <Link to="/participant/schedule">View My Schedule</Link>
+                </div>
+            ) : myStatus === 'Confirmed' ? (
+                <div className="workshop-registration-message success">
+                    Confirmed — you already have a confirmed place in this
+                    workshop.{' '}
+                    <Link to="/participant/schedule">View My Schedule</Link>
+                </div>
+            ) : null}
+
             <form onSubmit={handleSubmit(onSubmit)}>
 
                 <label className="workshop-registration-confirmation">
@@ -187,14 +256,26 @@ function WorkshopRegistration({ event, onRegistrationSuccess }) {
                 )}
 
                 {message && (
-                    <div className={`workshop-registration-message ${messageType}`}>
+                    <div
+                        className={`workshop-registration-message ${messageType}`}
+                        role={messageType === 'error' ? 'alert' : 'status'}
+                    >
                         {message}
+                        {(messageType === 'success' ||
+                            messageType === 'waiting') && (
+                            <>
+                                {' '}
+                                <Link to="/participant/schedule">
+                                    View My Schedule
+                                </Link>
+                            </>
+                        )}
                     </div>
                 )}
 
                 <button
                     type="submit"
-                    disabled={isSubmitting}
+                    disabled={isSubmitting || registrationClosed || alreadyRegistered}
                     className="workshop-registration-button"
                 >
                     {isSubmitting

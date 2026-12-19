@@ -383,7 +383,7 @@ const cancelEvent = async (req, res) => {
                         if (paymentNotifications.length > 0) {
                             await Notification.create(
                                 paymentNotifications,
-                                { session }
+                                { session, ordered: true }
                             );
                         }
                     }
@@ -495,7 +495,7 @@ const cancelEvent = async (req, res) => {
                     if (refundNotifications.length > 0) {
                         await Notification.create(
                             refundNotifications,
-                            { session }
+                            { session, ordered: true }
                         );
                     }
                 }
@@ -663,7 +663,7 @@ const cancelEvent = async (req, res) => {
             }));
 
             if (entryAuditLogs.length > 0) {
-                await AuditLog.create(entryAuditLogs, { session });
+                await AuditLog.create(entryAuditLogs, { session, ordered: true });
             }
 
             // Notify every affected entrant exactly once per event.
@@ -693,7 +693,7 @@ const cancelEvent = async (req, res) => {
             if (cancellationNotifications.length > 0) {
                 await Notification.create(
                     cancellationNotifications,
-                    { session }
+                    { session, ordered: true }
                 );
             }
 

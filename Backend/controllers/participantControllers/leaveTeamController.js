@@ -91,6 +91,12 @@ const leaveTeam = async (req, res) => {
                 throw new Error("Competition is unavailable.");
             }
 
+            if (event.isCancelled) {
+                throw new Error(
+                    "This competition has been cancelled and registration is closed."
+                );
+            }
+
             const festival = await Festival.findOne().session(session);
 
             if (

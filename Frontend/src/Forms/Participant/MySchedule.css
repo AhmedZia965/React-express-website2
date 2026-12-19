@@ -238,3 +238,97 @@
         padding: 30px 16px 60px;
     }
 }
+
+/* HEADER ACTIONS, ALLOWANCE AND OTHER ENTRIES (Section 4) */
+
+.participant-schedule-header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    justify-content: flex-end;
+}
+
+.participant-schedule-header-actions a {
+    padding: 11px 18px;
+    border-radius: 8px;
+    background: var(--accent-primary);
+    color: #ffffff;
+    text-decoration: none;
+    font-weight: 600;
+    white-space: nowrap;
+    transition: background 0.2s ease;
+}
+
+.participant-schedule-header-actions a:hover {
+    background: var(--accent-hover);
+}
+
+.participant-schedule-allowance {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+    margin-bottom: 42px;
+    padding: 22px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+}
+
+.participant-schedule-allowance div {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.participant-schedule-allowance span {
+    color: var(--text-secondary);
+    font-size: 12px;
+}
+
+.participant-schedule-allowance strong {
+    color: var(--text-primary);
+    font-size: 20px;
+}
+
+.participant-schedule-allowance p {
+    grid-column: 1 / -1;
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 14px;
+    line-height: 1.6;
+}
+
+.participant-schedule-status.other,
+.participant-schedule-status.withdrawn,
+.participant-schedule-status.eventcancelled {
+    background: rgba(239, 68, 68, 0.12);
+    color: #ef4444;
+}
+
+.participant-schedule-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 18px;
+    margin-top: 12px;
+}
+
+.participant-schedule-card-actions a {
+    color: var(--accent-primary);
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.participant-schedule-card-actions a:hover {
+    text-decoration: underline;
+}
+
+@media (max-width: 700px) {
+    .participant-schedule-header-actions {
+        justify-content: flex-start;
+    }
+
+    .participant-schedule-allowance {
+        grid-template-columns: 1fr;
+    }
+}

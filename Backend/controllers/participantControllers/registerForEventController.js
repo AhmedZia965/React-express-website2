@@ -9,6 +9,10 @@ import Notification from "../../models/Notification.js";
 import settleWaitingLists from "../../utils/settleWaitingLists.js";
 import checkParticipantScheduleConflicts from "../../utils/checkParticipantScheduleConflicts.js";
 import createInvoiceForConfirmedEntry from "../../utils/createInvoiceForConfirmedEntry.js";
+import {
+    countConfirmedEntries,
+    MAXIMUM_CONFIRMED_ENTRIES
+} from "../../utils/confirmedAllowance.js";
 
 const registerForEvent = async (req, res) => {
     const session = await mongoose.startSession();
@@ -121,15 +125,9 @@ const registerForEvent = async (req, res) => {
             // Only confirmed entries consume the five-entry allowance.
             if (hasVacancy) {
                 const confirmedCount =
-                    await EventRegistration.countDocuments({
-                        status: "Confirmed",
-                        $or: [
-                            { participant: req.user._id },
-                            { "members.participant": req.user._id }
-                        ]
-                    }).session(session);
+                    await countConfirmedEntries(req.user._id, session);
 
-                if (confirmedCount >= 5) {
+                if (confirmedCount >= MAXIMUM_CONFIRMED_ENTRIES) {
                     throw new Error(
                         "You have reached the maximum of 5 confirmed festival entries."
                     );

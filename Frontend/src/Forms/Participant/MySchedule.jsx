@@ -1,10 +1,10 @@
-
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import Navbar from '../LandingPage/Navbar';
 import Footer from '../LandingPage/Footer';
 
+import { useAuth } from '../../Context/AuthContext';
 import {
     getMyRegistrations,
     getPublicFestival
@@ -12,7 +12,159 @@ import {
 
 import './MySchedule.css';
 
+const normalize = (value) =>
+    String(value || '').toLowerCase().replace(/[^a-z]/g, '');
+
+const OTHER_STATUSES = [
+    'withdrawn',
+    'cancelled',
+    'canceled',
+    'rejected',
+    'declined',
+    'removed',
+    'expired'
+];
+
+const isCancelledEvent = (registration) => {
+    const event = registration?.event || {};
+
+    return Boolean(
+        event.isCancelled ||
+        normalize(event.scheduleStatus) === 'cancelled' ||
+        normalize(event.scheduleStatus) === 'canceled' ||
+        normalize(event.state) === 'cancelled' ||
+        normalize(event.state) === 'canceled'
+    );
+};
+
+const isOtherEntry = (registration) =>
+    OTHER_STATUSES.includes(normalize(registration?.status)) ||
+    isCancelledEvent(registration);
+
+const isScheduled = (registration) => {
+    const event = registration?.event || {};
+
+    if (typeof event.isScheduled === 'boolean') {
+        return event.isScheduled;
+    }
+
+    return Boolean(
+        event.sessionStart ||
+        event.sessionStartTime ||
+        normalize(event.scheduleStatus) === 'scheduled'
+    );
+};
+
+// Category for a registration when the server did not group it for us
+// (older response shape), or to place entries missing from the groups.
+const deriveCategory = (registration) => {
+    if (isOtherEntry(registration)) {
+        return 'other';
+    }
+
+    const category = normalize(
+        registration?.scheduleCategory || registration?.category
+    );
+
+    if (category.includes('waiting')) {
+        return 'waiting';
+    }
+
+    if (category.includes('unscheduled')) {
+        return 'unscheduled';
+    }
+
+    if (
+        category.includes('other') ||
+        category.includes('cancel') ||
+        category.includes('withdraw')
+    ) {
+        return 'other';
+    }
+
+    if (category.includes('confirmed') || category.includes('scheduled')) {
+        return isScheduled(registration) ? 'confirmed' : 'unscheduled';
+    }
+
+    const status = normalize(registration?.status);
+
+    if (status === 'waiting') {
+        return 'waiting';
+    }
+
+    if (status === 'confirmed') {
+        return isScheduled(registration) ? 'confirmed' : 'unscheduled';
+    }
+
+    return 'other';
+};
+
+const registrationKey = (registration) =>
+    registration?._id ||
+    registration?.id ||
+    registration?.registrationId ||
+    [
+        registration?.event?._id || registration?.event?.code || 'event',
+        registration?.status || '',
+        registration?.teamName || ''
+    ].join('-');
+
+// "HH:MM" (already PKT) -> minutes since midnight, or null.
+const timeToMinutes = (value) => {
+    const match = /^(\d{1,2}):(\d{2})/.exec(String(value || '').trim());
+
+    if (!match) return null;
+
+    return Number(match[1]) * 60 + Number(match[2]);
+};
+
+const isDateTime = (value) =>
+    typeof value === 'string' && value.includes('T') &&
+    !Number.isNaN(new Date(value).getTime());
+
+// Minutes since midnight in Asia/Karachi for a datetime, or null.
+const dateTimeToPktMinutes = (value) => {
+    if (!isDateTime(value)) return null;
+
+    const parts = new Intl.DateTimeFormat('en-GB', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+        timeZone: 'Asia/Karachi'
+    }).formatToParts(new Date(value));
+
+    const hour = Number(parts.find((part) => part.type === 'hour')?.value);
+    const minute = Number(
+        parts.find((part) => part.type === 'minute')?.value
+    );
+
+    if (Number.isNaN(hour) || Number.isNaN(minute)) return null;
+
+    return hour * 60 + minute;
+};
+
+const sessionStartMinutes = (registration) => {
+    const event = registration?.event || {};
+
+    return (
+        timeToMinutes(event.sessionStartTime) ??
+        timeToMinutes(event.sessionStart) ??
+        dateTimeToPktMinutes(event.sessionStart)
+    );
+};
+
+// Confirmed sessions in chronological order: by actual datetime when both
+// sides have one, otherwise festival day then PKT start time.
 const sortBySession = (a, b) => {
+    const aStart = a.event?.sessionStart;
+    const bStart = b.event?.sessionStart;
+
+    if (isDateTime(aStart) && isDateTime(bStart)) {
+        const difference = new Date(aStart) - new Date(bStart);
+
+        if (difference !== 0) return difference;
+    }
+
     const dayDifference = (a.event?.festivalDay ?? 99) -
         (b.event?.festivalDay ?? 99);
 
@@ -20,23 +172,104 @@ const sortBySession = (a, b) => {
         return dayDifference;
     }
 
-    return (a.event?.sessionStart || '').localeCompare(
-        b.event?.sessionStart || ''
+    return (sessionStartMinutes(a) ?? 24 * 60) -
+        (sessionStartMinutes(b) ?? 24 * 60);
+};
+
+const queuePositionOf = (registration) => {
+    const position =
+        registration?.queuePosition ??
+        registration?.waitingPosition ??
+        registration?.position ??
+        registration?.queue?.position;
+
+    return position === null || position === undefined || position === ''
+        ? null
+        : position;
+};
+
+const sortWaiting = (a, b) => {
+    const aPosition = Number(queuePositionOf(a));
+    const bPosition = Number(queuePositionOf(b));
+    const aRank = Number.isNaN(aPosition) || queuePositionOf(a) === null
+        ? Number.MAX_SAFE_INTEGER
+        : aPosition;
+    const bRank = Number.isNaN(bPosition) || queuePositionOf(b) === null
+        ? Number.MAX_SAFE_INTEGER
+        : bPosition;
+
+    if (aRank !== bRank) return aRank - bRank;
+
+    return String(a.event?.closingTime || '').localeCompare(
+        String(b.event?.closingTime || '')
     );
 };
 
-const formatTime = (time) => {
-    if (!time) return 'Not available';
+// Consistent time display for both shapes the API may send:
+// "HH:MM" PKT strings (sessionStartTime/sessionEndTime, or older
+// sessionStart/sessionEnd) and full datetimes (sessionStart/sessionEnd).
+const formatTime = (timeValue, dateTimeValue) => {
+    const minutes =
+        timeToMinutes(timeValue) ??
+        timeToMinutes(dateTimeValue) ??
+        dateTimeToPktMinutes(dateTimeValue) ??
+        dateTimeToPktMinutes(timeValue);
 
-    const [hours, minutes] = time.split(':');
-    const hour = Number(hours);
+    if (minutes === null) return 'Not available';
+
+    const hour = Math.floor(minutes / 60) % 24;
+    const minute = minutes % 60;
     const period = hour >= 12 ? 'PM' : 'AM';
     const displayHour = hour % 12 || 12;
 
-    return `${displayHour}:${minutes} ${period}`;
+    return `${displayHour}:${String(minute).padStart(2, '0')} ${period}`;
 };
 
-const getFestivalDate = (startDate, festivalDay) => {
+const formatSessionRange = (event) => {
+    const start = formatTime(event?.sessionStartTime, event?.sessionStart);
+    const end = formatTime(event?.sessionEndTime, event?.sessionEnd);
+
+    if (start === 'Not available' && end === 'Not available') {
+        return 'Not available';
+    }
+
+    return `${start} - ${end} PKT`;
+};
+
+const formatDateTime = (value) => {
+    if (!value) return 'Not available';
+
+    if (timeToMinutes(value) !== null && !isDateTime(value)) {
+        return `${formatTime(value)} PKT`;
+    }
+
+    const date = new Date(value);
+
+    if (Number.isNaN(date.getTime())) {
+        return 'Not available';
+    }
+
+    return `${new Intl.DateTimeFormat('en-GB', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true,
+        timeZone: 'Asia/Karachi'
+    }).format(date).replace(/\b(am|pm)\b/i, (m) => m.toUpperCase())} PKT`;
+};
+
+const getFestivalDate = (startDate, festivalDay, sessionStart) => {
+    if (isDateTime(sessionStart)) {
+        return new Intl.DateTimeFormat('en-GB', {
+            day: '2-digit',
+            month: 'long',
+            year: 'numeric',
+            timeZone: 'Asia/Karachi'
+        }).format(new Date(sessionStart));
+    }
+
     if (!startDate || !festivalDay) return 'Date unavailable';
 
     const date = new Date(startDate);
@@ -55,8 +288,121 @@ const getFestivalDate = (startDate, festivalDay) => {
     }).format(date);
 };
 
+const venueLabel = (event) => {
+    const venue = event?.venue;
+
+    if (!venue) return 'Venue unavailable';
+    if (typeof venue === 'string') return venue;
+
+    const name = venue.name || venue.title || 'Venue unavailable';
+
+    return venue.code ? `${name} (${venue.code})` : name;
+};
+
+const divisionLabel = (registration, userDivision) => {
+    const event = registration?.event || {};
+    const divisions = event.divisions || registration?.divisions;
+
+    return (
+        registration?.division ||
+        registration?.participantDivision ||
+        registration?.participant?.division ||
+        registration?.team?.division ||
+        event.division ||
+        (Array.isArray(divisions) && divisions.length > 0
+            ? divisions.join(', ')
+            : '') ||
+        userDivision ||
+        'Not available'
+    );
+};
+
+// Prefer the server's grouped schedule; fall back to deriving the groups
+// from the flat registrations list (older response). Cancelled/withdrawn
+// entries are never left in an active group.
+const buildGroups = (data) => {
+    const registrations = Array.isArray(data?.registrations)
+        ? data.registrations
+        : [];
+    const schedule = data?.schedule || {};
+
+    const serverGroups = {
+        confirmed: schedule.confirmedSessions,
+        unscheduled: schedule.unscheduledCommitments,
+        waiting: schedule.waitingEntries,
+        other: schedule.otherEntries
+    };
+
+    const hasServerGroups = Object.values(serverGroups).some(
+        (group) => Array.isArray(group)
+    );
+
+    const groups = {
+        confirmed: [],
+        unscheduled: [],
+        waiting: [],
+        other: []
+    };
+    const seen = new Set();
+
+    const add = (registration, category) => {
+        if (!registration || typeof registration !== 'object') return;
+
+        const key = registrationKey(registration);
+
+        if (seen.has(key)) return;
+        seen.add(key);
+
+        const finalCategory =
+            category !== 'other' && isOtherEntry(registration)
+                ? 'other'
+                : category;
+
+        groups[finalCategory].push(registration);
+    };
+
+    if (hasServerGroups) {
+        Object.entries(serverGroups).forEach(([category, group]) => {
+            (Array.isArray(group) ? group : []).forEach((registration) =>
+                add(registration, category)
+            );
+        });
+
+        // Anything the groups did not mention still belongs somewhere.
+        registrations.forEach((registration) =>
+            add(registration, deriveCategory(registration))
+        );
+    } else {
+        registrations.forEach((registration) =>
+            add(registration, deriveCategory(registration))
+        );
+    }
+
+    groups.confirmed.sort(sortBySession);
+    groups.waiting.sort(sortWaiting);
+    groups.unscheduled.sort((a, b) =>
+        String(a.event?.code || '').localeCompare(
+            String(b.event?.code || '')
+        )
+    );
+
+    return groups;
+};
+
+const normalizeAllowance = (data, groups) => {
+    const allowance = data?.schedule?.allowance || data?.allowance || {};
+    const derivedUsed = groups.confirmed.length + groups.unscheduled.length;
+    const used = allowance.used ?? allowance.confirmed ?? derivedUsed;
+    const limit = allowance.maximum ?? allowance.limit ?? null;
+    const remaining = allowance.remaining ??
+        (limit !== null ? Math.max(limit - used, 0) : null);
+
+    return { used, limit, remaining };
+};
+
 function MySchedule() {
-    const [registrations, setRegistrations] = useState([]);
+    const { user } = useAuth();
+    const [scheduleData, setScheduleData] = useState(null);
     const [festivalStartDate, setFestivalStartDate] = useState('');
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
@@ -72,7 +418,7 @@ function MySchedule() {
                     getPublicFestival()
                 ]);
 
-            setRegistrations(registrationResponse.registrations || []);
+            setScheduleData(registrationResponse || {});
             setFestivalStartDate(
                 festivalResponse.festival?.startDate || ''
             );
@@ -91,51 +437,70 @@ function MySchedule() {
         fetchSchedule();
     }, [fetchSchedule]);
 
-    const confirmed = registrations
-        .filter((registration) => registration.status === 'Confirmed')
-        .filter((registration) => registration.event?.isScheduled)
-        .sort(sortBySession);
+    const groups = buildGroups(scheduleData || {});
+    const allowance = normalizeAllowance(scheduleData || {}, groups);
+    const confirmed = groups.confirmed;
+    const unscheduled = groups.unscheduled;
+    const waiting = groups.waiting;
+    const other = groups.other;
 
-    const unscheduled = registrations
-        .filter((registration) => registration.status === 'Confirmed')
-        .filter((registration) => !registration.event?.isScheduled);
+    const statusLabel = (registration, type) => {
+        if (type === 'confirmed') return 'Confirmed';
+        if (type === 'waiting') return 'Waiting List';
+        if (type === 'unscheduled') return 'Confirmed — Unscheduled';
+        if (isCancelledEvent(registration)) return 'Event Cancelled';
 
-    const waiting = registrations
-        .filter((registration) => registration.status === 'Waiting');
+        return registration.status || 'Other';
+    };
 
     const renderRegistration = (registration, type) => {
-        const event = registration.event;
+        const event = registration.event || {};
+        const eventId =
+            event._id ||
+            event.id ||
+            (typeof registration.eventId === 'string'
+                ? registration.eventId
+                : '');
+        const teamName =
+            registration.teamName ||
+            registration.team?.teamName ||
+            registration.team?.name;
+        const queuePosition = queuePositionOf(registration);
+        const reason =
+            registration.withdrawalReason ||
+            registration.cancellationReason ||
+            event.cancellation?.reason;
 
         return (
             <article
                 className="participant-schedule-card"
-                key={registration._id}
+                key={registrationKey(registration)}
             >
                 <div className="participant-schedule-card-main">
                     <div>
                         <span className="participant-schedule-event-code">
-                            {event?.code || 'Event'}
+                            {event.code || 'Event'}
                         </span>
 
                         <h3>
-                            {event?.title || 'Event details unavailable'}
+                            {event.title || 'Event details unavailable'}
                         </h3>
 
                         <p>
-                            {event?.format || registration.entryType}
-                            {registration.entryType === 'Team' &&
-                                registration.teamName
-                                ? ` • ${registration.teamName}`
+                            {event.format || registration.entryType}
+                            {registration.entryType === 'Team' && teamName
+                                ? ` • ${teamName}`
                                 : ''}
                         </p>
                     </div>
 
-                    <span className={`participant-schedule-status ${type}`}>
-                        {type === 'confirmed'
-                            ? 'Confirmed'
-                            : type === 'waiting'
-                                ? 'Waiting List'
-                                : 'Unscheduled'}
+                    <span
+                        className={
+                            `participant-schedule-status ${type} ` +
+                            normalize(statusLabel(registration, type))
+                        }
+                    >
+                        {statusLabel(registration, type)}
                     </span>
                 </div>
 
@@ -144,7 +509,9 @@ function MySchedule() {
                         <div>
                             <span>Festival Day</span>
                             <strong>
-                                Day {event.festivalDay}
+                                {event.festivalDay
+                                    ? `Day ${event.festivalDay}`
+                                    : 'Not available'}
                             </strong>
                         </div>
 
@@ -153,51 +520,177 @@ function MySchedule() {
                             <strong>
                                 {getFestivalDate(
                                     festivalStartDate,
-                                    event.festivalDay
+                                    event.festivalDay,
+                                    event.sessionStart
                                 )}
                             </strong>
                         </div>
 
                         <div>
                             <span>Venue</span>
-                            <strong>
-                                {event.venue?.name || 'Venue unavailable'}
-                                {event.venue?.code
-                                    ? ` (${event.venue.code})`
-                                    : ''}
-                            </strong>
+                            <strong>{venueLabel(event)}</strong>
                         </div>
 
                         <div>
                             <span>Session</span>
-                            <strong>
-                                {formatTime(event.sessionStart)} - {formatTime(event.sessionEnd)}
-                            </strong>
+                            <strong>{formatSessionRange(event)}</strong>
                         </div>
                     </div>
                 )}
 
                 {type === 'unscheduled' && (
-                    <p className="participant-schedule-note">
-                        Your registration is confirmed. The event has not
-                        yet been allocated a session.
-                    </p>
+                    <>
+                        <div className="participant-schedule-details">
+                            <div>
+                                <span>Registration Status</span>
+                                <strong>Confirmed</strong>
+                            </div>
+
+                            <div>
+                                <span>Session</span>
+                                <strong>Unscheduled — not yet allocated</strong>
+                            </div>
+
+                            <div>
+                                <span>Division</span>
+                                <strong>
+                                    {divisionLabel(registration, user?.division)}
+                                </strong>
+                            </div>
+
+                            <div>
+                                <span>Event Closing</span>
+                                <strong>
+                                    {formatDateTime(event.closingTime)}
+                                </strong>
+                            </div>
+                        </div>
+
+                        <p className="participant-schedule-note">
+                            Your registration is confirmed. The event has
+                            not yet been allocated a session, so it does
+                            not appear in your confirmed sessions above.
+                        </p>
+                    </>
                 )}
 
                 {type === 'waiting' && (
-                    <p className="participant-schedule-note">
-                        You are currently on this event's waiting list.
-                    </p>
+                    <>
+                        <div className="participant-schedule-details">
+                            <div>
+                                <span>Queue Position</span>
+                                <strong>
+                                    {queuePosition !== null
+                                        ? `#${queuePosition}`
+                                        : 'Not available'}
+                                </strong>
+                            </div>
+
+                            <div>
+                                <span>Division</span>
+                                <strong>
+                                    {divisionLabel(registration, user?.division)}
+                                </strong>
+                            </div>
+
+                            <div>
+                                <span>Event Closing</span>
+                                <strong>
+                                    {formatDateTime(event.closingTime)}
+                                </strong>
+                            </div>
+
+                            <div>
+                                <span>Session</span>
+                                <strong>
+                                    {isScheduled(registration)
+                                        ? formatSessionRange(event)
+                                        : 'Not yet scheduled'}
+                                </strong>
+                            </div>
+                        </div>
+
+                        <p className="participant-schedule-note">
+                            You are on this event&apos;s waiting list — this
+                            is not a confirmed place yet. You will be
+                            promoted if a place becomes available before
+                            the event closing time.
+                        </p>
+                    </>
                 )}
 
-                {event?._id && (
-                    <Link to={`/events/${event._id}`}>
-                        View Event
-                    </Link>
+                {type === 'other' && (
+                    <>
+                        <div className="participant-schedule-details">
+                            <div>
+                                <span>Status</span>
+                                <strong>
+                                    {statusLabel(registration, type)}
+                                </strong>
+                            </div>
+
+                            <div>
+                                <span>Division</span>
+                                <strong>
+                                    {divisionLabel(registration, user?.division)}
+                                </strong>
+                            </div>
+
+                            <div>
+                                <span>Event Closing</span>
+                                <strong>
+                                    {formatDateTime(event.closingTime)}
+                                </strong>
+                            </div>
+
+                            {reason && (
+                                <div>
+                                    <span>Reason</span>
+                                    <strong>{reason}</strong>
+                                </div>
+                            )}
+                        </div>
+
+                        <p className="participant-schedule-note">
+                            This entry is not an active confirmed session.
+                        </p>
+                    </>
                 )}
+
+                <div className="participant-schedule-card-actions">
+                    {eventId && (
+                        <Link to={`/events/${eventId}`}>
+                            View Event
+                        </Link>
+                    )}
+
+                    {type !== 'other' && (
+                        <Link to="/participant/withdraw-entry">
+                            Withdraw Entry
+                        </Link>
+                    )}
+                </div>
             </article>
         );
     };
+
+    const renderSection = (title, description, entries, type, emptyText) => (
+        <section className="participant-schedule-section">
+            <h2>{title} ({entries.length})</h2>
+
+            <p>{description}</p>
+
+            {entries.length > 0 ? (
+                entries.map((registration) =>
+                    renderRegistration(registration, type)
+                )
+            ) : (
+                <p className="participant-schedule-empty">
+                    {emptyText}
+                </p>
+            )}
+        </section>
+    );
 
     return (
         <>
@@ -218,9 +711,19 @@ function MySchedule() {
                         </p>
                     </div>
 
-                    <Link to="/participant">
-                        Back to Dashboard
-                    </Link>
+                    <div className="participant-schedule-header-actions">
+                        <Link to="/participant">
+                            Back to Dashboard
+                        </Link>
+
+                        <Link to="/participant/registrations">
+                            My Registrations
+                        </Link>
+
+                        <Link to="/participant/withdraw-entry">
+                            Withdraw Entry
+                        </Link>
+                    </div>
                 </section>
 
                 {loading ? (
@@ -237,62 +740,76 @@ function MySchedule() {
                     </div>
                 ) : (
                     <>
-                        <section className="participant-schedule-section">
-                            <h2>Confirmed Sessions</h2>
+                        <section
+                            className="participant-schedule-allowance"
+                            aria-label="Registration allowance"
+                        >
+                            <div>
+                                <span>Confirmed Allowance Used</span>
+                                <strong>
+                                    {allowance.used}
+                                    {allowance.limit !== null
+                                        ? ` / ${allowance.limit}`
+                                        : ''}
+                                </strong>
+                            </div>
+
+                            <div>
+                                <span>Remaining Allowance</span>
+                                <strong>
+                                    {allowance.remaining !== null
+                                        ? allowance.remaining
+                                        : 'Not available'}
+                                </strong>
+                            </div>
+
+                            <div>
+                                <span>Waiting List Entries</span>
+                                <strong>{waiting.length}</strong>
+                            </div>
 
                             <p>
-                                Your allocated festival sessions,
-                                ordered by day and start time.
+                                Waiting-list entries do not use your
+                                confirmed allowance until they are promoted.
                             </p>
-
-                            {confirmed.length > 0 ? (
-                                confirmed.map((registration) =>
-                                    renderRegistration(registration, 'confirmed')
-                                )
-                            ) : (
-                                <p className="participant-schedule-empty">
-                                    You have no scheduled confirmed sessions.
-                                </p>
-                            )}
                         </section>
 
-                        <section className="participant-schedule-section">
-                            <h2>Unscheduled Commitments</h2>
+                        {renderSection(
+                            'Confirmed Sessions',
+                            'Your allocated festival sessions, ordered ' +
+                            'chronologically by day and start time.',
+                            confirmed,
+                            'confirmed',
+                            'You have no scheduled confirmed sessions.'
+                        )}
 
-                            <p>
-                                Confirmed registrations awaiting a
-                                published session allocation.
-                            </p>
+                        {renderSection(
+                            'Unscheduled Commitments',
+                            'Confirmed registrations awaiting a ' +
+                            'published session allocation.',
+                            unscheduled,
+                            'unscheduled',
+                            'You have no unscheduled commitments.'
+                        )}
 
-                            {unscheduled.length > 0 ? (
-                                unscheduled.map((registration) =>
-                                    renderRegistration(registration, 'unscheduled')
-                                )
-                            ) : (
-                                <p className="participant-schedule-empty">
-                                    You have no unscheduled commitments.
-                                </p>
-                            )}
-                        </section>
+                        {renderSection(
+                            'Waiting List',
+                            'Events for which you are currently waiting ' +
+                            'for an available place, with your queue ' +
+                            'position in your division.',
+                            waiting,
+                            'waiting',
+                            'You have no waiting-list entries.'
+                        )}
 
-                        <section className="participant-schedule-section">
-                            <h2>Waiting List</h2>
-
-                            <p>
-                                Events for which you are currently waiting
-                                for an available place.
-                            </p>
-
-                            {waiting.length > 0 ? (
-                                waiting.map((registration) =>
-                                    renderRegistration(registration, 'waiting')
-                                )
-                            ) : (
-                                <p className="participant-schedule-empty">
-                                    You have no waiting-list entries.
-                                </p>
-                            )}
-                        </section>
+                        {other.length > 0 && renderSection(
+                            'Cancelled, Withdrawn & Other Entries',
+                            'Entries that are no longer active and are ' +
+                            'not part of your confirmed schedule.',
+                            other,
+                            'other',
+                            'You have no cancelled or withdrawn entries.'
+                        )}
                     </>
                 )}
             </main>

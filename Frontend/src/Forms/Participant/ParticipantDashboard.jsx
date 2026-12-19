@@ -161,6 +161,25 @@ function ParticipantDashboard() {
                             </Link>
                         </div>
 
+                        {/* WITHDRAW ENTRY CARD */}
+
+                        <div className="participant-card">
+                            <div className="participant-card-icon">
+                                ↩️
+                            </div>
+
+                            <h3>Withdraw Entry</h3>
+
+                            <p>
+                                Withdraw a confirmed or waiting-list
+                                registration you no longer want.
+                            </p>
+
+                            <Link to="/participant/withdraw-entry">
+                                Withdraw an Entry →
+                            </Link>
+                        </div>
+
                     </div>
 
                     {/* ACCOUNT INFORMATION */}

@@ -5,12 +5,11 @@ import Notification from "../models/Notification.js";
 
 import checkParticipantScheduleConflicts from "./checkParticipantScheduleConflicts.js";
 import createInvoiceForConfirmedEntry from "./createInvoiceForConfirmedEntry.js";
-
-const divisionPriority = {
-    B: 1,
-    A: 2,
-    C: 3
-};
+import { compareWaitingEntries } from "./waitingQueue.js";
+import {
+    countConfirmedEntries,
+    MAXIMUM_CONFIRMED_ENTRIES
+} from "./confirmedAllowance.js";
 
 const settleWaitingLists = async (festivalClock, session) => {
     try {
@@ -57,44 +56,10 @@ const settleWaitingLists = async (festivalClock, session) => {
                 status: "Waiting"
             }).session(session);
 
-            // Division priority: B, A, C.
-            // Within each division, earlier submissions come first.
-            // Submission sequence resolves identical timestamps.
-            waitingEntries.sort((a, b) => {
-                const divisionA = divisionPriority[a.submissionDivision] || 4;
-                const divisionB = divisionPriority[b.submissionDivision] || 4;
-
-                if (divisionA !== divisionB) {
-                    return divisionA - divisionB;
-                }
-
-                const timeA = new Date(
-                    a.submittedAt || a.createdAt
-                ).getTime();
-
-                const timeB = new Date(
-                    b.submittedAt || b.createdAt
-                ).getTime();
-
-                if (timeA !== timeB) {
-                    return timeA - timeB;
-                }
-
-                const sequenceA = a.submissionSequence;
-                const sequenceB = b.submissionSequence;
-
-                if (
-                    sequenceA !== null &&
-                    sequenceA !== undefined &&
-                    sequenceB !== null &&
-                    sequenceB !== undefined &&
-                    sequenceA !== sequenceB
-                ) {
-                    return sequenceA - sequenceB;
-                }
-
-                return a._id.toString().localeCompare(b._id.toString());
-            });
+            // Division priority B > A > C, then submission time,
+            // then submission sequence (shared with the participant
+            // schedule's queue positions).
+            waitingEntries.sort(compareWaitingEntries);
 
             for (const entry of waitingEntries) {
                 if (vacancies <= 0) {
@@ -147,16 +112,13 @@ const settleWaitingLists = async (festivalClock, session) => {
                 let eligible = true;
 
                 for (const memberId of uniqueMemberIds) {
+                    // Counted inside this transaction, so promotions
+                    // made moments ago in this settlement already
+                    // consume allowance (sequential awards).
                     const confirmedCount =
-                        await EventRegistration.countDocuments({
-                            status: "Confirmed",
-                            $or: [
-                                { participant: memberId },
-                                { "members.participant": memberId }
-                            ]
-                        }).session(session);
+                        await countConfirmedEntries(memberId, session);
 
-                    if (confirmedCount >= 5) {
+                    if (confirmedCount >= MAXIMUM_CONFIRMED_ENTRIES) {
                         eligible = false;
                         break;
                     }
@@ -213,7 +175,7 @@ const settleWaitingLists = async (festivalClock, session) => {
                 }));
 
                 if (notifications.length > 0) {
-                    await Notification.create(notifications, { session });
+                    await Notification.create(notifications, { session, ordered: true });
                 }
 
                 vacancies--;

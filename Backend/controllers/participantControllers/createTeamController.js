@@ -175,7 +175,7 @@ const createTeam = async (req, res) => {
                         `${invitation._id}:InvitationExpired:${req.user._id}`
                 }));
 
-                await Notification.create(notifications, { session });
+                await Notification.create(notifications, { session, ordered: true });
             }
 
             responseData = {

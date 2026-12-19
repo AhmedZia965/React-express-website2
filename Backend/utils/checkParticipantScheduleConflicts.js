@@ -8,6 +8,7 @@ const checkParticipantScheduleConflicts = async (
     session
 ) => {
     if (
+        event.isCancelled ||
         !event.isScheduled ||
         !event.festivalDay ||
         !event.sessionStart ||
@@ -25,6 +26,7 @@ const checkParticipantScheduleConflicts = async (
     // Find other scheduled events with overlapping sessions.
     const overlappingEvents = await Event.find({
         _id: { $ne: event._id },
+        isCancelled: { $ne: true },
         isScheduled: true,
         festivalDay: event.festivalDay,
         sessionStart: { $lt: event.sessionEnd },

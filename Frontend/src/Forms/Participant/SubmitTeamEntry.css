@@ -232,3 +232,14 @@
         grid-template-columns: 1fr;
     }
 }
+
+.submit-team-message.waiting {
+    background: rgba(245, 158, 11, 0.14);
+    color: #92400e;
+    border: 1px solid #f59e0b;
+}
+
+.submit-team-message a {
+    color: inherit;
+    font-weight: 700;
+}

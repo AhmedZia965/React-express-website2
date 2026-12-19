@@ -187,6 +187,80 @@ events have been published or scheduled against them (`409`); renaming
 the festival remains allowed. Publishing an event or allocating a session
 locks the dates.
 
+## Section 4 — Participant schedule, registration and waiting lists
+
+### `GET /api/participant/registrations`
+The caller's entries (individual, team member, or original roster member).
+Original fields are preserved: `success`, `count`, `allowance`
+(`maximum`, `confirmed`, `remaining`), and `registrations` with the full
+registration document and populated `event` (code, title, format, capacity,
+fee, opening/closing times, `isPublished`, `festivalDay`, `venue`,
+`sessionStart`/`sessionEnd` datetimes, `isScheduled`), `participant`,
+`captain` and `members`.
+
+Additive fields:
+
+- `allowance.used` / `allowance.limit` mirror `confirmed` / `maximum` (5).
+  Only confirmed entries on live (non-cancelled) events consume allowance.
+- Each registration adds `scheduleCategory`, `queuePosition` and
+  `queueDivision` (alias of the preserved `submissionDivision`).
+  `scheduleCategory` is `confirmed-session` (confirmed and allocated a
+  session), `unscheduled-commitment` (confirmed, awaiting allocation),
+  `waiting`, `cancelled` (event cancelled, whatever the stored status), or
+  `other` (draft, withdrawn, expired). `queuePosition` is the 1-based
+  position in that event's waiting order for `Waiting` entries, else `null`.
+- Each `event` adds `isCancelled`, `cancelledAt`, `scheduleStatus`
+  (`Scheduled` / `Unscheduled` / `Cancelled`, as in the public programme),
+  `day` (alias of `festivalDay`), and `sessionStartTime` / `sessionEndTime`
+  as `"HH:MM"` Pakistan time or `null`; the `sessionStart` / `sessionEnd`
+  datetimes, `festivalDay` and `venue` remain.
+- `schedule` groups the same enriched registrations:
+  `confirmedSessions` (chronological by session start, then day, then event
+  code), `unscheduledCommitments` (closing time, then code),
+  `waitingEntries` (closing time, code, queue position), `otherEntries`
+  (drafts, withdrawn/expired and cancelled-event entries — never presented
+  as commitments), and `allowance` (same object as top level).
+
+### Registration rules (workshops and competition teams)
+
+- Cancelled or unpublished events, and times outside the festival-clock
+  registration window (`openingTime <= clock < closingTime`), are rejected
+  on workshop registration, team creation, team submission, invitations
+  (invite/respond/revoke), leaving a team and captain transfer.
+- Unscheduled published events remain registrable while registration is open.
+- A participant may hold only one active (draft/waiting/confirmed) entry
+  per event, individually or as a team member.
+- Confirmation requires a vacancy, every member below the 5 confirmed-entry
+  allowance, and no member with an overlapping confirmed session
+  (`[start, end)`; back-to-back is allowed). If the event is full the entry
+  queues instead — allowance and schedule conflicts do not block queueing,
+  only confirmation. If a place is vacant but confirmation is blocked, the
+  request is rejected and a draft team stays draft.
+- Before any new confirmation, waiting lists are settled, so an eligible
+  queued entry is never leapfrogged. Simultaneous registrations for the
+  last place are serialized: one confirms, the rest queue.
+- Every confirmation (immediate or by promotion) creates exactly one
+  invoice and notifies every member.
+
+### Waiting-list settlement
+
+Settlement runs transactionally after withdrawals (participant and
+organizer), schedule allocation/moves, event cancellation, festival-clock
+processing, and before new registrations/team submissions. (Event capacity
+can only change before registration opens, so it needs no trigger.)
+
+- Events settle latest `closingTime` first; equal closing times settle by
+  event code ascending. Allowance is consumed immediately within the
+  settlement, so one participant cannot be promoted past 5 confirmed
+  entries across events.
+- Within an event the queue order is division **B > A > C**, then
+  `submittedAt`, then `submissionSequence`. This is the same order reported
+  as `queuePosition`.
+- Entries blocked by allowance, a schedule conflict or a duplicate active
+  entry are skipped but retain their queue place; later eligible entries
+  may still be promoted. A skipped entry is promoted by a later settlement
+  once it becomes eligible and a place is free.
+
 ## Regression baseline and intentional behaviour changes
 
 Baseline: original `main` at `49b1d32`. No backend route, frontend route,
@@ -205,6 +279,16 @@ Intentional changes required by the spec:
 - Venue capacity cannot be set below existing allocations' required seats,
   even when the new value is an increase over a too-small current capacity.
 - Register buttons only appear while registration is actually open.
+- Section 4: `GET /api/participant/registrations` adds the grouped
+  `schedule`, categories, queue positions and PKT session times (all
+  original fields preserved); cancelled-event entries are grouped as
+  `cancelled`/`other` and no longer consume the 5-entry allowance;
+  invitation/leave/transfer paths reject cancelled competitions.
+  Multi-recipient notifications inside transactions (team submission,
+  promotion, team withdrawal, captain transfer, cancellation, payments)
+  now insert with `ordered: true` — under Mongoose 9 they previously
+  failed whenever more than one document was created, which broke every
+  team submission with two or more members.
 - Section 3: cancelled events cannot be scheduled/published/unpublished;
   scheduling is frozen once attendance opens; identical schedule
   resubmission is a no-op instead of a version bump plus duplicate

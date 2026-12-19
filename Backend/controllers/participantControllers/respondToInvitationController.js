@@ -69,6 +69,12 @@ const respondToInvitation = async (req, res) => {
                 throw new Error("This event is unavailable.");
             }
 
+            if (event.isCancelled) {
+                throw new Error(
+                    "This event has been cancelled and registration is closed."
+                );
+            }
+
             // Lock the event to serialize invitation responses.
             const eventLock = await Event.updateOne(
                 { _id: event._id },
@@ -173,7 +179,7 @@ const respondToInvitation = async (req, res) => {
 
                     await Notification.create(
                         expiredNotifications,
-                        { session }
+                        { session, ordered: true }
                     );
                 }
 

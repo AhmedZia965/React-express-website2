@@ -101,6 +101,12 @@ const transferCaptain = async (req, res) => {
                 throw new Error("Competition is unavailable.");
             }
 
+            if (event.isCancelled) {
+                throw new Error(
+                    "This competition has been cancelled and registration is closed."
+                );
+            }
+
             const festival = await Festival.findOne().session(session);
 
             if (
@@ -149,7 +155,7 @@ const transferCaptain = async (req, res) => {
                         notificationKey: `${team._id}:CaptainTransferred:Previous:${previousCaptainId}`
                     }
                 ],
-                { session }
+                { session, ordered: true }
             );
 
             responseData = {

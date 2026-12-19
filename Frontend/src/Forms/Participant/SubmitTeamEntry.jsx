@@ -1,5 +1,6 @@
 
 import { useState, useEffect, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -11,7 +12,9 @@ import { useAuth } from '../../Context/AuthContext';
 
 import {
     getMyTeams,
-    submitTeamEntry
+    submitTeamEntry,
+    formatRegistrationError,
+    extractServerMessage
 } from '../../Services/ParticipantApi/participantService';
 
 import './SubmitTeamEntry.css';
@@ -32,6 +35,7 @@ const SubmitTeamEntry = () => {
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
+    const [successType, setSuccessType] = useState('success');
 
     const {
         register,
@@ -90,22 +94,61 @@ const SubmitTeamEntry = () => {
 
             const response = await submitTeamEntry(data.teamId);
 
-            const entry = response.entry;
+            if (response && response.success === false) {
+                setError(formatRegistrationError(
+                    response,
+                    'Failed to submit your team entry.'
+                ));
+                return;
+            }
 
-            setSuccess(
-                `${response.message} Team: ${entry.teamName} | ` +
-                `Competition: ${entry.eventCode} | ` +
-                `Status: ${entry.status}.`
-            );
+            const entry = response.entry || response.registration || {};
+            const status = entry.status;
+            const serverMessage = extractServerMessage(response, '');
+            const queuePosition =
+                entry.queuePosition ??
+                entry.waitingPosition ??
+                response.queuePosition;
+            const details = [
+                entry.teamName ? `Team: ${entry.teamName}` : '',
+                entry.eventCode ? `Competition: ${entry.eventCode}` : '',
+                status ? `Status: ${status}` : '',
+                queuePosition !== null && queuePosition !== undefined
+                    ? `Queue position: #${queuePosition}`
+                    : ''
+            ].filter(Boolean).join(' | ');
+
+            if (status === 'Waiting') {
+                setSuccessType('waiting');
+                setSuccess(
+                    'Waiting list — not confirmed yet. ' +
+                    (serverMessage ||
+                        'Your team has been placed on the waiting list.') +
+                    (details ? ` ${details}.` : '')
+                );
+            } else if (status === 'Confirmed') {
+                setSuccessType('success');
+                setSuccess(
+                    'Confirmed — your team entry is confirmed. ' +
+                    serverMessage +
+                    (details ? ` ${details}.` : '')
+                );
+            } else {
+                setSuccessType('success');
+                setSuccess(
+                    (serverMessage || 'Team entry submitted.') +
+                    (details ? ` ${details}.` : '')
+                );
+            }
 
             reset();
 
             await fetchTeams();
         } catch (err) {
-            setError(
-                err.response?.data?.message ||
+            setError(formatRegistrationError(
+                err,
                 'Failed to submit your team entry.'
-            );
+            ));
         } finally {
             setSubmitting(false);
         }
@@ -132,14 +175,20 @@ const SubmitTeamEntry = () => {
                     </div>
 
                     {error && (
-                        <div className="submit-team-message error">
+                        <div className="submit-team-message error" role="alert">
                             {error}
                         </div>
                     )}
 
                     {success && (
-                        <div className="submit-team-message success">
-                            {success}
+                        <div
+                            className={`submit-team-message ${successType}`}
+                            role="status"
+                        >
+                            {success}{' '}
+                            <Link to="/participant/schedule">
+                                View My Schedule
+                            </Link>
                         </div>
                     )}
 

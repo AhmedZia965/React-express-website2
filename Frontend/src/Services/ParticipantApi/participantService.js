@@ -246,3 +246,95 @@ export const submitInvoicePayment = async (invoiceId, paymentData) => {
 
     return response.data;
 };
+// Alias: the schedule view is backed by the registrations endpoint, whose
+// response also carries the grouped `schedule` object when available.
+export const getMySchedule = getMyRegistrations;
+
+// Extract the server's own reason from an axios error or a response payload,
+// tolerating the different shapes the API may use
+// ({ message }, { error }, { reason }, { errors: [...] }, { details }).
+export const extractServerMessage = (errorOrPayload, fallback = '') => {
+    const data = errorOrPayload?.response?.data ?? errorOrPayload;
+
+    if (typeof data === 'string' && data.trim()) {
+        return data.trim();
+    }
+
+    if (data && typeof data === 'object') {
+        const message =
+            data.message ||
+            (typeof data.error === 'string' ? data.error : '') ||
+            data.reason ||
+            data.details;
+
+        if (typeof message === 'string' && message.trim()) {
+            return message.trim();
+        }
+
+        if (Array.isArray(data.errors) && data.errors.length > 0) {
+            const messages = data.errors
+                .map((item) =>
+                    typeof item === 'string'
+                        ? item
+                        : item?.message || item?.reason || ''
+                )
+                .filter(Boolean);
+
+            if (messages.length > 0) {
+                return messages.join(' ');
+            }
+        }
+    }
+
+    if (
+        errorOrPayload instanceof Error &&
+        errorOrPayload.message &&
+        !errorOrPayload.response
+    ) {
+        return errorOrPayload.message;
+    }
+
+    return fallback;
+};
+
+// Prefix a registration failure with a plain-language category (full,
+// waiting, schedule conflict, allowance, cancelled, closed, ...) while
+// always keeping the server's exact reason visible after it.
+export const formatRegistrationError = (
+    errorOrPayload,
+    fallback = 'Unable to complete registration. Please try again.'
+) => {
+    const serverMessage = extractServerMessage(errorOrPayload, '');
+    const data = errorOrPayload?.response?.data ?? errorOrPayload;
+    const code = String(
+        data?.code || data?.errorCode || data?.reasonCode || ''
+    ).toLowerCase();
+    const haystack = `${code} ${serverMessage}`.toLowerCase();
+
+    const categories = [
+        [/cancel/, 'Event cancelled'],
+        [
+            /closed|closing|not (yet )?open|registration.*(ended|over)|deadline/,
+            'Registration closed'
+        ],
+        [/conflict|overlap|clash|same time/, 'Schedule conflict'],
+        [
+            /allowance|limit|maximum|max(imum)? (of )?\d|too many|quota/,
+            'Registration allowance reached'
+        ],
+        [/full|capacity|no (places|vacancies|seats)|sold out/, 'Event full'],
+        [/waiting|waitlist|queue/, 'Waiting list'],
+        [/already|duplicate/, 'Already registered'],
+        [/division|eligib|not eligible/, 'Eligibility']
+    ];
+
+    const category = categories.find(([pattern]) => pattern.test(haystack));
+
+    if (!serverMessage) {
+        return category ? `${category[1]}. ${fallback}` : fallback;
+    }
+
+    return category
+        ? `${category[1]}: ${serverMessage}`
+        : serverMessage;
+};

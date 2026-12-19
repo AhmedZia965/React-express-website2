@@ -10,7 +10,8 @@ import Footer from '../LandingPage/Footer';
 import { useAuth } from '../../Context/AuthContext';
 import {
     createTeam,
-    getMyTeams
+    getMyTeams,
+    formatRegistrationError
 } from '../../Services/ParticipantApi/participantService';
 
 import { API_BASE_URL } from '../../Services/apiConfig';
@@ -106,13 +107,18 @@ function CreateTeam() {
             });
 
             if (!response.success) {
-                throw new Error(
-                    response.message || 'Failed to create team.'
-                );
+                setMessage(formatRegistrationError(
+                    response,
+                    'Failed to create team.'
+                ));
+                setMessageType('error');
+                return;
             }
 
             setMessage(
-                response.message || 'Team created successfully.'
+                `${response.message || 'Team created successfully.'} ` +
+                'Your team is a draft — it is not confirmed or on a ' +
+                'waiting list until you submit the team entry.'
             );
             setMessageType('success');
 
@@ -121,11 +127,10 @@ function CreateTeam() {
             await fetchMyTeams();
 
         } catch (error) {
-            setMessage(
-                error.response?.data?.message ||
-                error.message ||
+            setMessage(formatRegistrationError(
+                error,
                 'Unable to create team. Please try again.'
-            );
+            ));
 
             setMessageType('error');
 

@@ -89,6 +89,14 @@ const inviteTeamMember = async (req, res) => {
                 throw error;
             }
 
+            if (event.isCancelled) {
+                const error = new Error(
+                    "This competition has been cancelled and registration is closed."
+                );
+                error.statusCode = 400;
+                throw error;
+            }
+
             // Lock the event to serialize team invitation requests.
             const eventLock = await Event.updateOne(
                 { _id: event._id },

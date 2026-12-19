@@ -98,7 +98,7 @@ const processFestivalClock = async (oldClock, newClock, session) => {
                 }));
 
                 if (notifications.length > 0) {
-                    await Notification.create(notifications, { session });
+                    await Notification.create(notifications, { session, ordered: true });
                 }
 
                 expiredEntries++;

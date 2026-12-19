@@ -135,3 +135,14 @@
         font-size: 21px;
     }
 }
+
+.workshop-registration-message.waiting {
+    color: #92400e;
+    background: #fef3c7;
+    border: 1px solid #f59e0b;
+}
+
+.workshop-registration-message a {
+    color: inherit;
+    font-weight: 700;
+}

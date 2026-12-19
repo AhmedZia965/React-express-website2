@@ -122,11 +122,22 @@ const router = createBrowserRouter([
                 element: <ParticipantDashboard />,
             },
             {
+                // Alias linked from My Profile; /participant stays canonical.
+                path: '/participant/dashboard',
+                element: <ParticipantDashboard />,
+            },
+            {
                 path: '/participant/profile',
                 element: <MyProfile />,
             },
             {
                 path: '/participant/schedule',
+                element: <MySchedule />,
+            },
+            {
+                // Alias linked from the dashboard; registrations are
+                // presented grouped on the schedule page.
+                path: '/participant/registrations',
                 element: <MySchedule />,
             },
             {

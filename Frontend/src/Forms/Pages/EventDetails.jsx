@@ -63,7 +63,14 @@ function EventDetails() {
     const handleRegistrationSuccess = (registration) => {
         setEvent((previousEvent) => ({
             ...previousEvent,
-            myStatus: registration?.status || previousEvent.myStatus
+            myStatus: registration?.status
+                ? {
+                    status: registration.status,
+                    queuePosition:
+                        registration.queuePosition ??
+                        registration.waitingPosition
+                }
+                : previousEvent.myStatus
         }));
     };
 
@@ -71,15 +78,31 @@ function EventDetails() {
         ? event.myStatus.status
         : event?.myStatus;
 
-    const formatSessionTime = (date) => {
-        if (!date) return 'Not available';
+    // Handles both "HH:MM" PKT strings and full datetimes.
+    const formatSessionTime = (timeValue, dateTimeValue) => {
+        const value = timeValue || dateTimeValue;
 
-        return new Date(date).toLocaleTimeString('en-PK', {
-            hour: '2-digit',
+        if (!value) return 'Not available';
+
+        const clockMatch = /^(\d{1,2}):(\d{2})/.exec(String(value));
+
+        if (clockMatch && !String(value).includes('T')) {
+            const hour = Number(clockMatch[1]) % 24;
+            const period = hour >= 12 ? 'PM' : 'AM';
+
+            return `${hour % 12 || 12}:${clockMatch[2]} ${period} PKT`;
+        }
+
+        const date = new Date(value);
+
+        if (Number.isNaN(date.getTime())) return 'Not available';
+
+        return `${date.toLocaleTimeString('en-PK', {
+            hour: 'numeric',
             minute: '2-digit',
             hour12: true,
             timeZone: 'Asia/Karachi'
-        });
+        })} PKT`;
     };
 
     return (
@@ -197,12 +220,12 @@ function EventDetails() {
 
                                             <p>
                                                 <strong>Session Start:</strong>{' '}
-                                                {formatSessionTime(event.sessionStart)}
+                                                {formatSessionTime(event.sessionStartTime, event.sessionStart)}
                                             </p>
 
                                             <p>
                                                 <strong>Session End:</strong>{' '}
-                                                {formatSessionTime(event.sessionEnd)}
+                                                {formatSessionTime(event.sessionEndTime, event.sessionEnd)}
                                             </p>
                                         </>
                                     ) : event.isCancelled ? (
@@ -298,12 +321,29 @@ function EventDetails() {
                                             Invite Team Members
                                         </Link>
 
+                                        <Link
+                                            to="/participant/schedule"
+                                            className="competition-action-button secondary"
+                                        >
+                                            My Schedule
+                                        </Link>
+
+                                        <Link
+                                            to="/participant/withdraw-entry"
+                                            className="competition-action-button secondary"
+                                        >
+                                            Withdraw Entry
+                                        </Link>
+
                                     </div>
 
                                     {event.state !== 'Open' && (
                                         <p className="competition-registration-notice">
-                                            New team creation is unavailable because
-                                            registration is not currently open.
+                                            Registration closed: new team creation
+                                            is unavailable because registration is
+                                            currently {event.state || 'not open'}.
+                                            Existing confirmed and waiting-list
+                                            entries remain visible in My Schedule.
                                         </p>
                                     )}
                                 </section>

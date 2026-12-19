@@ -73,6 +73,12 @@ const revokeInvitation = async (req, res) => {
                 throw new Error("Competition not found or unavailable.");
             }
 
+            if (event.isCancelled) {
+                throw new Error(
+                    "This competition has been cancelled and registration is closed."
+                );
+            }
+
             // Lock the event to serialize invitation operations.
             const eventLock = await Event.updateOne(
                 { _id: event._id },
