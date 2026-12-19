@@ -12,8 +12,10 @@ import Notification from "../../models/Notification.js";
 import AuditLog from "../../models/AuditLog.js";
 import Festival from "../../models/Festival.js";
 import Venue from "../../models/Venue.js";
+import Refund from "../../models/Refund.js";
 
 import settleWaitingLists from "../../utils/settleWaitingLists.js";
+import createInvoiceForConfirmedEntry from "../../utils/createInvoiceForConfirmedEntry.js";
 
 const createError = (message, statusCode = 400) => {
     const error = new Error(message);
@@ -220,6 +222,7 @@ const cancelEvent = async (req, res) => {
                 registration.status = "Withdrawn";
                 registration.withdrawnAt = currentTime;
                 registration.withdrawalReason = reason.trim();
+                registration.withdrawalType = "EventCancellation";
                 registration.rosterLocked = false;
 
                 await registration.save({ session });
@@ -265,6 +268,31 @@ const cancelEvent = async (req, res) => {
                 );
             }
 
+            // Reconcile any confirmed entry missing its invoice so its
+            // statement/refund history exists before voiding. (Entry
+            // status was just set to Withdrawn above, so restore it
+            // momentarily for invoice issuance.)
+            const existingInvoiceEntryIds = new Set(
+                (await Invoice.find({ event: lockedEvent._id })
+                    .select("entry").session(session))
+                    .map((invoice) => invoice.entry.toString())
+            );
+            for (const item of registrationBefore) {
+                if (item.before.status === "Confirmed" &&
+                    !existingInvoiceEntryIds.has(
+                        item.registration._id.toString())) {
+                    item.registration.status = "Confirmed";
+                    await createInvoiceForConfirmedEntry(
+                        item.registration,
+                        lockedEvent,
+                        item.registration.confirmedAt || currentTime,
+                        session
+                    );
+                    item.registration.status = "Withdrawn";
+                    await item.registration.save({ session });
+                }
+            }
+
             // Process every invoice, including invoices belonging
             // to entries withdrawn before this cancellation.
             const invoices = await Invoice.find({
@@ -278,6 +306,20 @@ const cancelEvent = async (req, res) => {
                     invoice: { $in: invoiceIds }
                 }).session(session)
                 : [];
+
+            const refundRecords = invoiceIds.length > 0
+                ? await Refund.find({
+                    invoice: { $in: invoiceIds }
+                }).session(session)
+                : [];
+            const refundPaidByInvoice = new Map();
+            for (const refund of refundRecords) {
+                const key = refund.invoice.toString();
+                refundPaidByInvoice.set(
+                    key,
+                    (refundPaidByInvoice.get(key) || 0) + refund.amount
+                );
+            }
 
             const paymentsByInvoice = new Map();
 
@@ -399,22 +441,19 @@ const cancelEvent = async (req, res) => {
                     );
                 }
 
-                const refundPaid = invoice.refundPaid || 0;
-
-                if (
-                    !Number.isSafeInteger(refundPaid) ||
-                    refundPaid < 0
-                ) {
-                    throw createError(
-                        "Previously recorded refund total is invalid.",
-                        409
-                    );
-                }
+                // Already-refunded total comes from installment
+                // records, not the stored cache.
+                const refundPaid =
+                    refundPaidByInvoice.get(invoice._id.toString()) || 0;
+                const overRefundedAmount = Math.max(
+                    0, refundPaid - verifiedTotal);
 
                 // Cancellation replaces every previous entitlement
-                // with 100% of all verified payments.
+                // with 100% of all verified payments, deducting
+                // installments already paid.
                 invoice.refundPercentage = 100;
                 invoice.refundEntitlement = verifiedTotal;
+                invoice.refundPaid = refundPaid;
                 invoice.refundDue = Math.max(
                     0,
                     verifiedTotal - refundPaid
@@ -454,7 +493,9 @@ const cancelEvent = async (req, res) => {
                         after,
                         details: {
                             verifiedPaymentTotal: verifiedTotal,
-                            previousRefundPaid: refundPaid
+                            previousRefundPaid: before.refundPaid,
+                            recordedRefundPaid: refundPaid,
+                            overRefundedAmount
                         }
                     }],
                     { session }
@@ -502,10 +543,12 @@ const cancelEvent = async (req, res) => {
 
                 invoiceChanges.push({
                     invoiceId: invoice._id,
+                    entryId: invoice.entry,
                     verifiedPaymentTotal: verifiedTotal,
                     refundEntitlement: invoice.refundEntitlement,
                     refundPaid: invoice.refundPaid,
-                    refundDue: invoice.refundDue
+                    refundDue: invoice.refundDue,
+                    overRefundedAmount
                 });
             }
 
@@ -562,6 +605,14 @@ const cancelEvent = async (req, res) => {
                     }
                 );
             }
+
+            // The organizer and released judges are affected too.
+            const staffRecipients = [
+                { recipient: lockedEvent.organizer, role: "Organizer" },
+                ...assignedJudges.map((judge) => ({
+                    recipient: judge, role: "Judge"
+                }))
+            ].filter((item) => item.recipient);
 
             const cancellation = new EventCancellation({
                 event: lockedEvent._id,
@@ -697,6 +748,41 @@ const cancelEvent = async (req, res) => {
                 );
             }
 
+            const staffNotifications = staffRecipients
+                .filter((item) =>
+                    !affectedRecipients.has(item.recipient.toString()))
+                .map((item) => ({
+                    recipient: item.recipient,
+                    actor: req.user._id,
+                    event: lockedEvent._id,
+                    entry: null,
+                    eventCode: lockedEvent.code,
+                    teamName: null,
+                    action: "EventCancelled",
+                    title: "Event cancelled",
+                    message: item.role === "Organizer"
+                        ? `Your event ${lockedEvent.title} (${lockedEvent.code}) has been cancelled by the administrator. Reason: ${reason.trim()}`
+                        : `You have been released from judging ${lockedEvent.title} (${lockedEvent.code}) because the event was cancelled. Reason: ${reason.trim()}`,
+                    details: {
+                        cancellationId: cancellation._id,
+                        reason: reason.trim(),
+                        cancelledAt: currentTime,
+                        recipientRole: item.role,
+                        releasedVenue: scheduleSnapshot.venue,
+                        releasedJudges: assignedJudges
+                    },
+                    occurredAt: currentTime,
+                    notificationKey:
+                        `${lockedEvent._id}:EventCancelled:${item.recipient}`
+                }));
+
+            if (staffNotifications.length > 0) {
+                await Notification.create(
+                    staffNotifications,
+                    { session, ordered: true }
+                );
+            }
+
             // Fill vacancies in other eligible events.
             // The settlement utility excludes cancelled events.
             const waitingListResult = await settleWaitingLists(
@@ -718,6 +804,11 @@ const cancelEvent = async (req, res) => {
                 releasedVenue: scheduleSnapshot.venue,
                 releasedJudges: assignedJudges,
                 affectedRecipients: affectedRecipients.size,
+                notifiedOrganizer: staffRecipients.some(
+                    (item) => item.role === "Organizer"),
+                notifiedJudges: staffRecipients
+                    .filter((item) => item.role === "Judge")
+                    .map((item) => item.recipient),
                 invoices: invoiceChanges,
                 waitingListSettlement: waitingListResult,
                 alreadyCancelled: false

@@ -389,3 +389,4 @@
 .schedule-event-button:hover {
     background: var(--accent-hover);
 }
+.event-status.cancelled { background: rgba(220,53,69,.15); color: #dc3545; }

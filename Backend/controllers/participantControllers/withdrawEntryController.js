@@ -7,6 +7,8 @@ import Festival from "../../models/Festival.js";
 import Notification from "../../models/Notification.js";
 import AuditLog from "../../models/AuditLog.js";
 import Attendance from "../../models/Attendance.js";
+import Invoice from "../../models/Invoice.js";
+import Refund from "../../models/Refund.js";
 
 import settleWaitingLists from "../../utils/settleWaitingLists.js";
 import processWithdrawalRefund from "../../utils/processWithdrawalRefund.js";
@@ -47,23 +49,62 @@ const withdrawEntry = async (req, res) => {
                 throw new Error("Registration not found.");
             }
 
-            if (!["Confirmed", "Waiting"].includes(entry.status)) {
-                throw new Error(
-                    "This registration cannot be withdrawn."
-                );
-            }
-
             const isIndividual =
                 entry.entryType === "Individual" &&
                 entry.participant?.toString() === req.user._id.toString();
 
             const isTeamCaptain =
                 entry.entryType === "Team" &&
-                entry.captain?.toString() === req.user._id.toString();
+                [entry.captain, entry.originalCaptain, entry.participant]
+                    .filter(Boolean)
+                    .some(id => id.toString() === req.user._id.toString());
 
             if (!isIndividual && !isTeamCaptain) {
                 throw new Error(
                     "Only the participant or team captain can withdraw this entry."
+                );
+            }
+
+            // Identical retry: an already-withdrawn entry returns the
+            // recorded outcome with no repeated refund, notification
+            // or settlement effects, even after the window closes.
+            if (entry.status === "Withdrawn") {
+                const event = await Event.findById(entry.event)
+                    .session(session);
+                const invoice = await Invoice.findOne({
+                    entry: entry._id
+                }).session(session);
+                const refundPaid = invoice
+                    ? (await Refund.find({ invoice: invoice._id })
+                        .session(session))
+                        .reduce((total, r) => total + r.amount, 0)
+                    : 0;
+                responseData = {
+                    registrationId: entry._id,
+                    eventCode: event?.code || null,
+                    previousStatus: "Withdrawn",
+                    status: entry.status,
+                    withdrawnAt: entry.withdrawnAt,
+                    withdrawalType: entry.withdrawalType || null,
+                    withdrawalReason: entry.withdrawalReason || null,
+                    alreadyWithdrawn: true,
+                    idempotentReplay: true,
+                    refund: invoice ? {
+                        invoiceId: invoice._id,
+                        refundPercentage: invoice.refundPercentage,
+                        refundEntitlement: invoice.refundEntitlement,
+                        refundPaid,
+                        refundDue: Math.max(
+                            0, invoice.refundEntitlement - refundPaid)
+                    } : null,
+                    promotedCount: 0
+                };
+                return;
+            }
+
+            if (!["Confirmed", "Waiting"].includes(entry.status)) {
+                throw new Error(
+                    "This registration cannot be withdrawn."
                 );
             }
 
@@ -120,6 +161,7 @@ const withdrawEntry = async (req, res) => {
 
             entry.status = "Withdrawn";
             entry.withdrawnAt = currentTime;
+            entry.withdrawalType = "Voluntary";
 
             if (entry.entryType === "Team") {
                 entry.rosterLocked = false;
@@ -134,6 +176,7 @@ const withdrawEntry = async (req, res) => {
                 actor: req.user._id,
                 currentTime,
                 reason: "VoluntaryWithdrawal",
+                previousStatus,
                 session
             });
 
@@ -151,19 +194,31 @@ const withdrawEntry = async (req, res) => {
                     },
                     after: {
                         status: entry.status,
-                        withdrawnAt: entry.withdrawnAt
+                        withdrawnAt: entry.withdrawnAt,
+                        withdrawalType: entry.withdrawalType,
+                        refundEntitlement: refundResult.refundEntitlement,
+                        refundDue: refundResult.refundDue
+                    },
+                    details: {
+                        refundPercentage: refundResult.refundPercentage,
+                        verifiedTotal: refundResult.verifiedTotal,
+                        invoiceId: refundResult.invoiceId
                     }
                 }],
                 { session }
             );
 
+            const roster = entry.originalMembers?.length
+                ? entry.originalMembers
+                : entry.members || [];
             const recipients = entry.entryType === "Team"
                 ? [
-                    ...new Set(
-                        entry.members.map(member =>
+                    ...new Set([
+                        entry.participant?.toString(),
+                        ...roster.map(member =>
                             member.participant.toString()
                         )
-                    )
+                    ].filter(Boolean))
                 ]
                 : [entry.participant.toString()];
 
@@ -204,6 +259,8 @@ const withdrawEntry = async (req, res) => {
                 previousStatus,
                 status: entry.status,
                 withdrawnAt: entry.withdrawnAt,
+                withdrawalType: entry.withdrawalType,
+                alreadyWithdrawn: false,
                 refund: refundResult,
                 promotedCount: settlementResult.promotedCount
             };
@@ -211,15 +268,19 @@ const withdrawEntry = async (req, res) => {
 
         return res.status(200).json({
             success: true,
-            message: "Registration withdrawn successfully.",
+            message: responseData.alreadyWithdrawn
+                ? "This registration was already withdrawn. No additional changes were made."
+                : "Registration withdrawn successfully.",
+            idempotentReplay: Boolean(responseData.idempotentReplay),
             registration: responseData
         });
 
     } catch (error) {
         console.error("Withdraw entry error:", error);
 
-        return res.status(400).json({
+        return res.status(error.statusCode || 400).json({
             success: false,
+            code: error.code || undefined,
             message: error.message || "Failed to withdraw registration."
         });
 

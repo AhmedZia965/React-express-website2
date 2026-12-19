@@ -1,5 +1,6 @@
 
 import { useState, useEffect, useCallback } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -25,6 +26,8 @@ const withdrawalSchema = z.object({
 });
 
 const WithdrawEntry = () => {
+    const { eventId: routeEventId } = useParams();
+    const navigate = useNavigate();
     const [events, setEvents] = useState([]);
     const [entries, setEntries] = useState([]);
 
@@ -62,12 +65,16 @@ const WithdrawEntry = () => {
             setError('');
 
             const response = await getOrganizerEvents();
-            const organizerEvents = response.events || [];
+            const organizerEvents = (response.events || [])
+                .filter(event => !event.isCancelled);
 
             setEvents(organizerEvents);
 
-            if (organizerEvents.length > 0) {
-                setValue('eventId', organizerEvents[0]._id);
+            const preferred = organizerEvents.find(
+                event => event._id === routeEventId
+            ) || organizerEvents[0];
+            if (preferred) {
+                setValue('eventId', preferred._id);
             }
         } catch (err) {
             setError(
@@ -77,7 +84,7 @@ const WithdrawEntry = () => {
         } finally {
             setLoadingEvents(false);
         }
-    }, [setValue]);
+    }, [setValue, routeEventId]);
 
     const fetchEntries = useCallback(async () => {
         if (!selectedEventId) {
@@ -115,6 +122,12 @@ const WithdrawEntry = () => {
     }, [fetchEvents]);
 
     useEffect(() => {
+        if (routeEventId && events.some(event => event._id === routeEventId)) {
+            setValue('eventId', routeEventId);
+        }
+    }, [routeEventId, events, setValue]);
+
+    useEffect(() => {
         if (selectedEventId) {
             fetchEntries();
         } else {
@@ -144,7 +157,7 @@ const WithdrawEntry = () => {
                 'Entry withdrawn successfully.'
             );
 
-            setWithdrawalResult(response.registration);
+            setWithdrawalResult({ ...response.registration, refund: response.refund, promotedCount: response.promotedCount });
 
             reset({
                 eventId: data.eventId,
@@ -223,6 +236,23 @@ const WithdrawEntry = () => {
                                 </strong>
                             </div>
 
+                            {withdrawalResult.refund && (
+                                <>
+                                    <div>
+                                        <span>Refund Entitlement (100% of verified)</span>
+                                        <strong>
+                                            PKR {withdrawalResult.refund.refundEntitlement}
+                                        </strong>
+                                    </div>
+                                    <div>
+                                        <span>Refund Still Due</span>
+                                        <strong>
+                                            PKR {withdrawalResult.refund.refundDue}
+                                        </strong>
+                                    </div>
+                                </>
+                            )}
+
                             <div>
                                 <span>Withdrawal Time</span>
                                 <strong>
@@ -264,7 +294,13 @@ const WithdrawEntry = () => {
 
                                 <select
                                     id="withdrawEvent"
-                                    {...register('eventId')}
+                                    {...register('eventId', {
+                                        onChange: (event) => {
+                                            if (event.target.value) {
+                                                navigate(`/organizer/events/${event.target.value}/withdraw`);
+                                            }
+                                        }
+                                    })}
                                     disabled={submitting}
                                 >
                                     <option value="">
@@ -415,6 +451,12 @@ const WithdrawEntry = () => {
                                     promoted automatically. This action
                                     cannot be reversed by submitting the
                                     same entry again.
+                                </p>
+                                <p>
+                                    Organizer withdrawal entitles the payer to
+                                    100% of verified payments. The outstanding
+                                    balance and any pending payment submission
+                                    are voided, and the roster is notified.
                                 </p>
                             </div>
 

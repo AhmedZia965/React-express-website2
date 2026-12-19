@@ -1,0 +1,17 @@
+.refunds-totals { display:flex; flex-wrap:wrap; gap:18px; margin:18px 0; color:var(--text-secondary); }
+.refunds-totals strong { color:var(--text-primary); }
+.refunds-only-due { display:flex; align-items:center; gap:8px; color:var(--text-secondary); }
+.refunds-card { border:1px solid var(--border-color); border-radius:12px; background:var(--bg-card); padding:20px; margin:18px 0; }
+.refunds-card-header { display:flex; justify-content:space-between; gap:24px; flex-wrap:wrap; }
+.refunds-card-header h2 { color:var(--text-primary); margin:0 0 8px; }
+.refunds-card-header p { color:var(--text-secondary); margin:4px 0; overflow-wrap:anywhere; }
+.refunds-amounts { display:flex; flex-direction:column; gap:6px; color:var(--text-secondary); }
+.refunds-amounts strong { color:var(--text-primary); }
+.refunds-table { width:100%; border-collapse:collapse; margin:16px 0; }
+.refunds-table th, .refunds-table td { text-align:left; padding:8px; border-bottom:1px solid var(--border-color); color:var(--text-secondary); overflow-wrap:anywhere; }
+.refunds-form { display:flex; flex-wrap:wrap; gap:14px; align-items:end; margin-top:16px; }
+.refunds-form label { display:flex; flex-direction:column; gap:6px; color:var(--text-secondary); font-size:13px; }
+.refunds-form input, .refunds-form select { padding:10px; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-primary); color:var(--text-primary); }
+.refunds-form button { padding:10px 18px; border:0; border-radius:8px; background:var(--accent-primary); color:#fff; font-weight:600; cursor:pointer; }
+.refunds-form button:disabled { opacity:.6; cursor:not-allowed; }
+.refunds-settled { color:var(--text-secondary); }

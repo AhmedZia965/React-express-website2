@@ -10,6 +10,7 @@ import Register from './Forms/Pages/Register';
 import AdminDashboard from './Forms/Admin/AdminDashboard';
 import Users from './Forms/Admin/Users';
 import Payments from './Forms/Admin/Payments';
+import Refunds from './Forms/Admin/Refunds';
 
 import OrganizerDashboard from './Forms/Organizer/OrganizerDashboard';
 import ManageEvents from './Forms/Organizer/ManageEvents';
@@ -30,6 +31,7 @@ import SubmitTeamEntry from './Forms/Participant/SubmitTeamEntry';
 import TransferCaptain from './Forms/Participant/TransferCaptain';
 import LeaveTeam from './Forms/Participant/LeaveTeam';
 import ParticipantWithdrawEntry from './Forms/Participant/WithdrawEntry';
+import Notifications from './Forms/Participant/Notifications';
 
 import JudgeDashboard from './Forms/Judge/JudgeDashboard';
 
@@ -75,6 +77,10 @@ const router = createBrowserRouter([
                 path: '/admin/payments',
                 element: <Payments />,
             },
+            {
+                path: '/admin/refunds',
+                element: <Refunds />,
+            },
         ],
     },
 
@@ -104,6 +110,10 @@ const router = createBrowserRouter([
             },
             {
                 path: '/organizer/events/:eventId/withdraw',
+                element: <OrganizerWithdrawEntry />,
+            },
+            {
+                path: '/organizer/withdraw-entry',
                 element: <OrganizerWithdrawEntry />,
             },
             {
@@ -177,6 +187,10 @@ const router = createBrowserRouter([
             {
                 path: '/participant/withdraw-entry',
                 element: <ParticipantWithdrawEntry />,
+            },
+            {
+                path: '/participant/notifications',
+                element: <Notifications />,
             },
         ],
     },

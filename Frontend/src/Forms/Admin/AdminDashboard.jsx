@@ -10,6 +10,7 @@ import {
     getAdminDashboard,
     getAdminEvents,
     deleteAdminEvent,
+    cancelAdminEvent,
     getAdminVenues,
     createAdminVenue,
     updateAdminVenue,
@@ -80,6 +81,10 @@ function AdminDashboard() {
     const [eventsError, setEventsError] = useState('');
 
     const [deletingEventId, setDeletingEventId] = useState(null);
+    const [cancellingEvent, setCancellingEvent] = useState(null);
+    const [cancellationReason, setCancellationReason] = useState('');
+    const [cancelSubmitting, setCancelSubmitting] = useState(false);
+    const [eventsMessage, setEventsMessage] = useState('');
 
     const [eventSearch, setEventSearch] = useState('');
     const [eventStatus, setEventStatus] = useState('All');
@@ -205,10 +210,42 @@ function AdminDashboard() {
         }
     };
 
-    // Delete Festival Event
+    // Cancel a published event. Cancellation preserves the public
+    // record and financial history; it cannot be reopened.
+    const handleCancelEvent = async () => {
+        const reason = cancellationReason.trim();
+        if (!cancellingEvent) return;
+        if (reason.length < 5 || reason.length > 500) {
+            setEventsError('Cancellation reason must contain between 5 and 500 characters.');
+            return;
+        }
+        try {
+            setCancelSubmitting(true);
+            setEventsError('');
+            setEventsMessage('');
+            const response = await cancelAdminEvent(cancellingEvent._id, reason);
+            const cancellation = response.cancellation || {};
+            setEventsMessage(
+                response.message ||
+                `Event cancelled. ${cancellation.affectedEntries ?? 0} active entries withdrawn; refunds are now fully refundable.`
+            );
+            setCancellingEvent(null);
+            setCancellationReason('');
+            await fetchEvents();
+        } catch (error) {
+            setEventsError(
+                error.response?.data?.message || 'Failed to cancel event.'
+            );
+        } finally {
+            setCancelSubmitting(false);
+        }
+    };
+
+    // Delete Festival Event (drafts with no history only; the server
+    // rejects deletion of published/cancelled/financially active events)
     const handleDeleteEvent = async (event) => {
         const confirmed = window.confirm(
-            `Are you sure you want to permanently delete "${event.title}" (${event.code})?\n\nAll registrations and team invitations associated with this event will also be deleted. This action cannot be undone.`
+            `Are you sure you want to permanently delete the draft "${event.title}" (${event.code})?\n\nThis action cannot be undone. Published events must be cancelled instead so history is preserved.`
         );
 
         if (!confirmed) {
@@ -484,10 +521,15 @@ function AdminDashboard() {
     const totalAccounts =
         organizerCount + participantCount + judgeCount + adminCount;
 
-    const publishedCount = events.filter(event => event.isPublished).length;
-    const draftCount = events.filter(event => !event.isPublished).length;
+    const publishedCount = events.filter(event => event.isPublished && !event.isCancelled).length;
+    const draftCount = events.filter(event => !event.isPublished && !event.isCancelled).length;
+    const cancelledCount = events.filter(event => event.isCancelled).length;
 
     const getEventState = (event) => {
+        if (event.isCancelled) {
+            return 'Cancelled';
+        }
+
         if (!event.isPublished) {
             return 'Draft';
         }
@@ -517,8 +559,9 @@ function AdminDashboard() {
 
         const matchesStatus =
             eventStatus === 'All' ||
-            (eventStatus === 'Published' && event.isPublished) ||
-            (eventStatus === 'Draft' && !event.isPublished);
+            (eventStatus === 'Published' && event.isPublished && !event.isCancelled) ||
+            (eventStatus === 'Draft' && !event.isPublished && !event.isCancelled) ||
+            (eventStatus === 'Cancelled' && event.isCancelled);
 
         const matchesFormat =
             eventFormat === 'All' ||
@@ -670,6 +713,11 @@ function AdminDashboard() {
                                 <strong>{draftCount}</strong>
                                 <span>Drafts</span>
                             </div>
+
+                            <div>
+                                <strong>{cancelledCount}</strong>
+                                <span>Cancelled</span>
+                            </div>
                         </div>
 
                         <div className="admin-event-filters">
@@ -688,6 +736,7 @@ function AdminDashboard() {
                                 <option value="All">All Publication Status</option>
                                 <option value="Published">Published</option>
                                 <option value="Draft">Draft</option>
+                                <option value="Cancelled">Cancelled</option>
                             </select>
 
                             <select
@@ -708,9 +757,69 @@ function AdminDashboard() {
                                 <option value="Open">Open</option>
                                 <option value="Closed">Closed</option>
                                 <option value="Draft">Draft</option>
+                                <option value="Cancelled">Cancelled</option>
                             </select>
 
                         </div>
+
+                        {eventsMessage && (
+                            <div className="payments-success">{eventsMessage}</div>
+                        )}
+
+                        {cancellingEvent && (
+                            <div className="admin-cancel-panel">
+                                <h3>
+                                    Cancel “{cancellingEvent.title}” ({cancellingEvent.code})?
+                                </h3>
+                                <p>
+                                    This permanently cancels the event and cannot be
+                                    reopened. Its venue and judges are released,{' '}
+                                    {cancellingEvent.activeEntries ?? 0} active entries
+                                    are withdrawn, pending invitations end, unpaid
+                                    balances and pending payments are voided, and every
+                                    verified payment becomes fully refundable (including
+                                    previously withdrawn entries, minus refunds already
+                                    paid). Affected entrants, the organizer and judges
+                                    are notified, and eligible waiting claims elsewhere
+                                    are settled.
+                                </p>
+                                <p>
+                                    Current refund due: PKR {cancellingEvent.refundDue ?? 0}
+                                    {' · '}Outstanding balance: PKR {cancellingEvent.outstandingBalance ?? 0}
+                                </p>
+                                <label htmlFor="cancellationReason">
+                                    Cancellation reason (shown publicly)
+                                </label>
+                                <textarea
+                                    id="cancellationReason"
+                                    value={cancellationReason}
+                                    onChange={(e) => setCancellationReason(e.target.value)}
+                                    maxLength={500}
+                                    rows={3}
+                                    placeholder="Why is this event being cancelled?"
+                                />
+                                <div className="admin-cancel-actions">
+                                    <button
+                                        type="button"
+                                        className="admin-cancel-event-button"
+                                        onClick={handleCancelEvent}
+                                        disabled={cancelSubmitting}
+                                    >
+                                        {cancelSubmitting ? 'Cancelling...' : 'Confirm cancellation'}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setCancellingEvent(null);
+                                            setCancellationReason('');
+                                        }}
+                                        disabled={cancelSubmitting}
+                                    >
+                                        Keep event
+                                    </button>
+                                </div>
+                            </div>
+                        )}
 
                         {eventsLoading ? (
                             <div className="admin-loading">
@@ -776,16 +885,37 @@ function AdminDashboard() {
                                                 </td>
 
                                                 <td>
-                                                    <button
-                                                        type="button"
-                                                        className="admin-delete-event-button"
-                                                        onClick={() => handleDeleteEvent(event)}
-                                                        disabled={deletingEventId === event._id}
-                                                    >
-                                                        {deletingEventId === event._id
-                                                            ? 'Deleting...'
-                                                            : 'Delete'}
-                                                    </button>
+                                                    <div className="admin-event-actions">
+                                                        {(event.canCancel ??
+                                                            (event.isPublished && !event.isCancelled)) && (
+                                                            <button
+                                                                type="button"
+                                                                className="admin-cancel-event-button"
+                                                                onClick={() => {
+                                                                    setCancellingEvent(event);
+                                                                    setCancellationReason('');
+                                                                    setEventsMessage('');
+                                                                }}
+                                                            >
+                                                                Cancel event
+                                                            </button>
+                                                        )}
+                                                        {(event.canDelete ?? !event.isPublished) && (
+                                                            <button
+                                                                type="button"
+                                                                className="admin-delete-event-button"
+                                                                onClick={() => handleDeleteEvent(event)}
+                                                                disabled={deletingEventId === event._id}
+                                                            >
+                                                                {deletingEventId === event._id
+                                                                    ? 'Deleting...'
+                                                                    : 'Delete draft'}
+                                                            </button>
+                                                        )}
+                                                        {event.isCancelled && (
+                                                            <span>History preserved</span>
+                                                        )}
+                                                    </div>
                                                 </td>
                                             </tr>
                                         ))}
@@ -1085,6 +1215,15 @@ function AdminDashboard() {
                                 <div>
                                     <h3>Payment Review</h3>
                                     <p>Review, verify, and reject participant payment submissions.</p>
+                                </div>
+                                <strong>→</strong>
+                            </Link>
+
+                            <Link to="/admin/refunds" className="admin-quick-card">
+                                <span>↩️</span>
+                                <div>
+                                    <h3>Refunds</h3>
+                                    <p>View refund entitlements and record installments.</p>
                                 </div>
                                 <strong>→</strong>
                             </Link>

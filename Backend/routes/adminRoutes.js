@@ -23,6 +23,7 @@ import getPayments from "../controllers/adminControllers/getPaymentsController.j
 import verifyPayment from "../controllers/adminControllers/verifyPaymentController.js";
 import rejectPayment from "../controllers/adminControllers/rejectPaymentController.js";
 import recordRefund from "../controllers/adminControllers/recordRefundController.js";
+import getRefunds from "../controllers/adminControllers/getRefundsController.js";
 
 import {
     getFestivalClock,
@@ -60,6 +61,7 @@ router.get("/payments", getPayments);
 router.get("/payments/pending", getPendingPayments);
 router.put("/payments/:paymentId/verify", verifyPayment);
 router.put("/payments/:paymentId/reject", rejectPayment);
+router.get("/refunds", getRefunds);
 router.post("/invoices/:invoiceId/refunds", recordRefund);
 
 // Festival Clock

@@ -7,6 +7,8 @@ import Festival from "../../models/Festival.js";
 import Notification from "../../models/Notification.js";
 import AuditLog from "../../models/AuditLog.js";
 import Attendance from "../../models/Attendance.js";
+import Invoice from "../../models/Invoice.js";
+import Refund from "../../models/Refund.js";
 
 import settleWaitingLists from "../../utils/settleWaitingLists.js";
 import processWithdrawalRefund from "../../utils/processWithdrawalRefund.js";
@@ -48,11 +50,73 @@ const withdrawEntryOrganizer = async (req, res) => {
 
             const entry = await EventRegistration.findOne({
                 _id: registrationId,
-                event: id,
-                status: { $in: ["Confirmed", "Waiting"] }
+                event: id
             }).session(session);
 
             if (!entry) {
+                throw new Error("Active registration was not found.");
+            }
+
+            const ownedEvent = await Event.findOne({
+                _id: id,
+                organizer: req.user._id
+            }).session(session);
+
+            if (!ownedEvent) {
+                throw new Error("Event was not found or does not belong to you.");
+            }
+
+            // Identical organizer-withdrawal retry returns the recorded
+            // outcome; an entry withdrawn another way conflicts. Either
+            // way no refund/notification/settlement effect repeats.
+            if (entry.status === "Withdrawn") {
+                const sameOperation =
+                    entry.withdrawalType === "Organizer" &&
+                    entry.withdrawalReason === reason;
+                if (!sameOperation) {
+                    const error = new Error(
+                        "This entry has already been withdrawn."
+                    );
+                    error.statusCode = 409;
+                    error.code = "ENTRY_ALREADY_WITHDRAWN";
+                    throw error;
+                }
+                const invoice = await Invoice.findOne({
+                    entry: entry._id
+                }).session(session);
+                const refundPaid = invoice
+                    ? (await Refund.find({ invoice: invoice._id })
+                        .session(session))
+                        .reduce((total, r) => total + r.amount, 0)
+                    : 0;
+                responseData = {
+                    success: true,
+                    message: "This entry was already withdrawn by the organizer. No additional changes were made.",
+                    idempotentReplay: true,
+                    registration: {
+                        registrationId: entry._id,
+                        eventCode: ownedEvent.code,
+                        status: entry.status,
+                        previousStatus: "Withdrawn",
+                        withdrawnAt: entry.withdrawnAt,
+                        withdrawalReason: entry.withdrawalReason,
+                        withdrawalType: entry.withdrawalType,
+                        alreadyWithdrawn: true
+                    },
+                    refund: invoice ? {
+                        invoiceId: invoice._id,
+                        refundPercentage: invoice.refundPercentage,
+                        refundEntitlement: invoice.refundEntitlement,
+                        refundPaid,
+                        refundDue: Math.max(
+                            0, invoice.refundEntitlement - refundPaid)
+                    } : null,
+                    promotedCount: 0
+                };
+                return;
+            }
+
+            if (!["Confirmed", "Waiting"].includes(entry.status)) {
                 throw new Error("Active registration was not found.");
             }
 
@@ -103,6 +167,7 @@ const withdrawEntryOrganizer = async (req, res) => {
             entry.status = "Withdrawn";
             entry.withdrawnAt = currentTime;
             entry.withdrawalReason = reason;
+            entry.withdrawalType = "Organizer";
 
             if (entry.entryType === "Team") {
                 entry.rosterLocked = false;
@@ -116,6 +181,8 @@ const withdrawEntryOrganizer = async (req, res) => {
                 actor: req.user._id,
                 currentTime,
                 reason: "OrganizerWithdrawal",
+                actorLabel: "Organizer",
+                previousStatus,
                 session
             });
 
@@ -147,10 +214,13 @@ const withdrawEntryOrganizer = async (req, res) => {
                 { session }
             );
 
+            const roster = entry.originalMembers?.length
+                ? entry.originalMembers
+                : entry.members || [];
             const recipients = entry.entryType === "Team"
                 ? [...new Set([
                     String(entry.participant),
-                    ...(entry.members || []).map(member =>
+                    ...roster.map(member =>
                         String(member.participant)
                     )
                 ])]
@@ -176,7 +246,7 @@ const withdrawEntryOrganizer = async (req, res) => {
                     { session }
                 );
 
-                if (refund.invoice) {
+                if (refund.invoiceId) {
                     await Notification.create(
                         [
                             {
@@ -189,6 +259,13 @@ const withdrawEntryOrganizer = async (req, res) => {
                                 action: "RefundEntitlementUpdated",
                                 title: "Refund entitlement updated",
                                 message: `Your entry for ${event.title} was withdrawn by the organizer. The refund entitlement is 100% of verified payments. Refund due: PKR ${refund.refundDue}.`,
+                                details: {
+                                    invoiceId: refund.invoiceId,
+                                    refundPercentage: 100,
+                                    verifiedTotal: refund.verifiedTotal,
+                                    refundEntitlement: refund.refundEntitlement,
+                                    refundDue: refund.refundDue
+                                },
                                 notificationKey: `${entry._id}:OrganizerRefundEntitlement:${recipient}`,
                                 occurredAt: currentTime
                             }
@@ -209,9 +286,13 @@ const withdrawEntryOrganizer = async (req, res) => {
                     status: entry.status,
                     previousStatus,
                     withdrawnAt: entry.withdrawnAt,
-                    withdrawalReason: entry.withdrawalReason
+                    withdrawalReason: entry.withdrawalReason,
+                    withdrawalType: entry.withdrawalType,
+                    alreadyWithdrawn: false
                 },
                 refund: {
+                    invoiceId: refund.invoiceId,
+                    verifiedTotal: refund.verifiedTotal,
                     refundPercentage: refund.refundPercentage,
                     refundEntitlement: refund.refundEntitlement,
                     refundPaid: refund.refundPaid,
@@ -223,8 +304,9 @@ const withdrawEntryOrganizer = async (req, res) => {
 
         return res.status(200).json(responseData);
     } catch (error) {
-        return res.status(400).json({
+        return res.status(error.statusCode || 400).json({
             success: false,
+            code: error.code || undefined,
             message: error.message || "Unable to withdraw entry."
         });
     } finally {

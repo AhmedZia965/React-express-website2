@@ -161,6 +161,25 @@ function ParticipantDashboard() {
                             </Link>
                         </div>
 
+                        {/* NOTIFICATIONS CARD */}
+
+                        <div className="participant-card">
+                            <div className="participant-card-icon">
+                                🔔
+                            </div>
+
+                            <h3>Notifications</h3>
+
+                            <p>
+                                Schedule, payment, refund, withdrawal and
+                                cancellation updates for your entries.
+                            </p>
+
+                            <Link to="/participant/notifications">
+                                View Notifications →
+                            </Link>
+                        </div>
+
                         {/* WITHDRAW ENTRY CARD */}
 
                         <div className="participant-card">

@@ -89,11 +89,15 @@ function OrganizerDashboard() {
     const totalEvents = events.length;
 
     const publishedEvents = events.filter(
-        event => event.isPublished
+        event => event.isPublished && !event.isCancelled
     ).length;
 
     const draftEvents = events.filter(
-        event => !event.isPublished
+        event => !event.isPublished && !event.isCancelled
+    ).length;
+
+    const cancelledEvents = events.filter(
+        event => event.isCancelled
     ).length;
 
     return (
@@ -275,6 +279,27 @@ function OrganizerDashboard() {
 
                         </div>
 
+                        {/* Withdraw Entry */}
+                        <div className="organizer-card">
+
+                            <div className="organizer-card-icon">
+                                ↩️
+                            </div>
+
+                            <h3>Withdraw Entry</h3>
+
+                            <p>
+                                Withdraw a participant or team entry with a
+                                reason. The payer is entitled to 100% of
+                                verified payments.
+                            </p>
+
+                            <Link to="/organizer/withdraw-entry">
+                                Withdraw an Entry →
+                            </Link>
+
+                        </div>
+
                         {/* Account Information */}
                         <div className="organizer-card">
 
@@ -367,6 +392,20 @@ function OrganizerDashboard() {
                                 <div>
                                     <h3>Draft Events</h3>
                                     <p>{draftEvents}</p>
+                                </div>
+
+                            </div>
+
+                            {/* Cancelled Events */}
+                            <div className="organizer-stat-card">
+
+                                <span className="organizer-stat-icon">
+                                    🚫
+                                </span>
+
+                                <div>
+                                    <h3>Cancelled Events</h3>
+                                    <p>{cancelledEvents}</p>
                                 </div>
 
                             </div>

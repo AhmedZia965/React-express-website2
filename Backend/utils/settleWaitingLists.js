@@ -2,6 +2,7 @@
 import Event from "../models/Event.js";
 import EventRegistration from "../models/EventRegistration.js";
 import Notification from "../models/Notification.js";
+import AuditLog from "../models/AuditLog.js";
 
 import checkParticipantScheduleConflicts from "./checkParticipantScheduleConflicts.js";
 import createInvoiceForConfirmedEntry from "./createInvoiceForConfirmedEntry.js";
@@ -177,6 +178,31 @@ const settleWaitingLists = async (festivalClock, session) => {
                 if (notifications.length > 0) {
                     await Notification.create(notifications, { session, ordered: true });
                 }
+
+                // Automated allocation is auditable as System.
+                await AuditLog.create(
+                    [{
+                        actorType: "System",
+                        actor: null,
+                        actorLabel: "System",
+                        action: "EntryPromotedBySettlement",
+                        entityType: "EventRegistration",
+                        entity: entry._id,
+                        event: lockedEvent._id,
+                        occurredAt: new Date(festivalClock),
+                        before: { status: "Waiting" },
+                        after: {
+                            status: entry.status,
+                            confirmedAt: entry.confirmedAt
+                        },
+                        details: {
+                            eventCode: lockedEvent.code,
+                            division: entry.submissionDivision || null,
+                            submissionSequence: entry.submissionSequence
+                        }
+                    }],
+                    { session }
+                );
 
                 vacancies--;
 

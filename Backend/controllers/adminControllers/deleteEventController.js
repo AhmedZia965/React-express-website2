@@ -7,6 +7,11 @@ import TeamInvitation from "../../models/TeamInvitation.js";
 import Notification from "../../models/Notification.js";
 import Attendance from "../../models/Attendance.js";
 import Festival from "../../models/Festival.js";
+import Invoice from "../../models/Invoice.js";
+import Payment from "../../models/Payment.js";
+import Refund from "../../models/Refund.js";
+import EventCancellation from "../../models/EventCancellation.js";
+import AuditLog from "../../models/AuditLog.js";
 
 const deleteEvent = async (req, res) => {
     const session = await mongoose.startSession();
@@ -49,6 +54,36 @@ const deleteEvent = async (req, res) => {
                     "An event cannot be deleted after attendance has opened."
                 );
                 error.statusCode = 409;
+                throw error;
+            }
+
+            // Permanent deletion is only for draft events with no
+            // financial/cancellation history. Published or cancelled
+            // events, and anything with entries that were confirmed or
+            // waiting, invoices, payments or refunds, must be
+            // cancelled instead so history is preserved.
+            const [invoiceCount, paymentCount, refundCount,
+                cancellation, activeEntryCount] = await Promise.all([
+                Invoice.countDocuments({ event: id }).session(session),
+                Payment.countDocuments({ event: id }).session(session),
+                Refund.countDocuments({ event: id }).session(session),
+                EventCancellation.findOne({ event: id }).session(session),
+                EventRegistration.countDocuments({
+                    event: id,
+                    status: { $in: ["Confirmed", "Waiting"] }
+                }).session(session)
+            ]);
+
+            if (event.isPublished || event.isCancelled || cancellation ||
+                invoiceCount > 0 || paymentCount > 0 || refundCount > 0 ||
+                activeEntryCount > 0) {
+                const error = new Error(
+                    event.isCancelled
+                        ? "A cancelled event cannot be deleted; its cancellation and financial history must be preserved."
+                        : "A published event or an event with entries/payments cannot be deleted. Cancel it instead so history is preserved."
+                );
+                error.statusCode = 409;
+                error.code = "EVENT_DELETE_FORBIDDEN";
                 throw error;
             }
 
@@ -109,6 +144,34 @@ const deleteEvent = async (req, res) => {
             // Delete registrations belonging to this event.
             await EventRegistration.deleteMany(
                 { event: id },
+                { session }
+            );
+
+            const festival = await Festival.findById(
+                "UNIVERSITY_TECH_FESTIVAL"
+            ).session(session);
+            await AuditLog.create(
+                [{
+                    actorType: "User",
+                    actor: req.user._id,
+                    actorLabel: "Admin",
+                    action: "DraftEventDeleted",
+                    entityType: "Event",
+                    entity: event._id,
+                    event: event._id,
+                    occurredAt: festival?.festivalClock || new Date(),
+                    before: {
+                        code: event.code,
+                        title: event.title,
+                        isPublished: event.isPublished,
+                        isCancelled: event.isCancelled
+                    },
+                    after: null,
+                    details: {
+                        deletedRegistrations: registrationIds.length,
+                        deletedInvitations: invitationIds.length
+                    }
+                }],
                 { session }
             );
 

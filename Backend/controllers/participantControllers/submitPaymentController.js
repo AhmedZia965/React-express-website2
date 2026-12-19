@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import Invoice from "../../models/Invoice.js";
 import Payment from "../../models/Payment.js";
 import Notification from "../../models/Notification.js";
+import Refund from "../../models/Refund.js";
 import {
     auditPaymentOperation,
     createPaymentError,
@@ -132,6 +133,19 @@ const submitPayment = async (req, res) => {
 
                 throw createPaymentError(
                     "This payment reference has already been used. Please use a fresh reference.",
+                    409,
+                    "PAYMENT_REFERENCE_TAKEN"
+                );
+            }
+
+            // A refund transaction ID is a different operation: it
+            // cannot be reused as a payment reference.
+            const refundWithTransactionId = await Refund.findOne({
+                normalizedTransactionId: normalizedReference
+            }).session(session);
+            if (refundWithTransactionId) {
+                throw createPaymentError(
+                    "This reference has already been used for a different operation. Please use a fresh reference.",
                     409,
                     "PAYMENT_REFERENCE_TAKEN"
                 );

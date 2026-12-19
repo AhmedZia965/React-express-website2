@@ -442,6 +442,103 @@ returns the single own outcome or `404`. The same outcome is embedded
 additively as `attendance` on each registration returned by
 `GET /api/participant/registrations`.
 
+## Section 7 — Withdrawals, refunds and event cancellation
+
+Voluntary withdrawal refunds 90% of verified payments; organizer
+withdrawal (reason required) refunds 100%. Both round to the nearest
+rupee, halves up, void the outstanding balance and any pending payment
+submission, keep the submitted roster's statement access, and trigger
+waiting-list settlement elsewhere. A later registration is a new entry
+with its own statement. Waiting entries have no invoice or refund.
+Repeating a withdrawal returns the recorded outcome
+(`idempotentReplay: true`) without repeating refund, notification or
+settlement effects; an organizer retry with a different reason, or on
+an entry withdrawn another way, is `409 ENTRY_ALREADY_WITHDRAWN`.
+Entries cannot be withdrawn after attendance opens or registration
+closes (an identical retry still returns the recorded outcome).
+
+The administrator may cancel a published event until attendance opens
+(drafts cannot be cancelled; delete a draft instead). Cancellation
+releases venue and judges, withdraws active entries, expires pending
+invitations, removes the session from active schedules, preserves the
+public cancellation record, voids unpaid balances and pending payments,
+notifies every affected entrant/invitee plus the organizer and released
+judges, and settles eligible waiting claims in other events without
+admitting anyone to the cancelled event. Every verified payment for the
+cancelled event becomes fully refundable — including previously
+withdrawn entries — replacing any earlier entitlement and deducting
+installments already paid (recomputed from refund records). A cancelled
+event cannot reopen: registration, team creation/submission,
+invitations, scheduling, editing, publish/unpublish, attendance,
+payment submission/verification and deletion are all rejected.
+Repeating cancellation returns the recorded cancellation with
+`alreadyCancelled: true` and repeats no effects. Payment history and
+statements distinguish a payment verified before cancellation from one
+pending at cancellation and voided by it (`cancellationContext`).
+
+Refund installments each carry a distinct transaction ID (trimmed,
+case-insensitive), cannot exceed the unpaid entitlement, and cannot
+reuse a payment reference or another refund's transaction ID for a
+different operation (`409 TRANSACTION_ID_REUSED`). An identical
+installment retry returns the recorded installment with
+`idempotentReplay: true`. Simultaneous installments, withdrawals,
+cancellation and payment verification are serialized transactionally so
+balances and capacity limits hold and one consistent outcome is
+recorded. Withdrawal, cancellation, refund and automated settlement
+promotion write audit records with actor (System for settlement),
+festival time and before/after values; audit retrieval is Section 11.
+
+### `PUT /api/participant/registrations/:registrationId/withdraw` (Participant only)
+Workshop entrant or team captain. Returns `registration` with
+`previousStatus`, `status`, `withdrawnAt`, `withdrawalType`,
+`refund { invoiceId, verifiedTotal, refundPercentage,
+refundEntitlement, refundPaid, refundDue, voidedPayments }` and
+`promotedCount`.
+
+### `PUT /api/organizer/events/:id/entries/:registrationId/withdraw` (Organizer only)
+Body: `{ reason }` (5–500 characters). Same refund shape at 100%, plus
+`registration.withdrawalReason`. The roster receives withdrawal and
+refund-entitlement notifications.
+
+### `POST /api/admin/events/:id/cancel` (Admin only)
+Body: `{ reason }` (5–500 characters, shown publicly). Returns
+`cancellation` with affected entries/invoices, expired invitations,
+voided payments, released venue/judges, notified organizer/judges,
+per-invoice verified totals/entitlements/due, waiting-list settlement
+and `alreadyCancelled`.
+
+### `GET /api/events/:id/cancellation` (public)
+Preserved public cancellation record (Section 1).
+
+### `GET /api/admin/refunds` (Admin only)
+Refund workspace: invoices with an entitlement or voided, each with
+payer/roster, entry status, verified amount, entitlement, paid and due
+(recomputed from installments), installment history and payment
+history, plus `totals`. Optional filters: `q`, `eventId`, `invoiceId`,
+`entryId`, `onlyDue=true`.
+
+### `POST /api/admin/invoices/:invoiceId/refunds` (Admin only)
+Body: `{ amount, transactionId, paymentId? }`. Records one installment
+(`201`, or `200` with `idempotentReplay: true` for an identical retry).
+`paymentId` optionally allocates against a verified payment of the
+same invoice, capped at that payment's amount.
+
+### `DELETE /api/admin/events/:id` (Admin only)
+Only draft events with no confirmed/waiting entries, invoices,
+payments, refunds, attendance or cancellation history can be deleted.
+Published/cancelled/financially active events return
+`409 EVENT_DELETE_FORBIDDEN`; cancel instead to preserve history.
+`GET /api/admin/events` adds per-event entry/invoice/refund aggregates
+plus `canCancel`/`canDelete` and reasons, and cancelled events report
+`status: "Cancelled"`.
+
+### Notifications
+`GET /api/participant/notifications` and
+`PUT /api/participant/notifications/:notificationId/read` (existing
+endpoints) now have a participant UI at `/participant/notifications`.
+Organizer/judge cancellation notifications are recorded server-side;
+their dedicated inboxes belong to later sections.
+
 ## Regression baseline and intentional behaviour changes
 
 Baseline: original `main` at `49b1d32`. No backend route, frontend route,
@@ -485,6 +582,14 @@ Intentional changes required by the spec:
   participants can read their own attendance outcome; admin event
   deletion and entry withdrawal are blocked once attendance has opened.
   Existing attendance routes and response fields are preserved.
+- Section 7: withdrawal/refund/cancellation retries are idempotent
+  instead of errors or duplicate effects; refund transaction IDs cannot
+  collide with payment references; admin event deletion is restricted
+  to history-free drafts (published events are cancelled, preserving
+  records); organizer/judge cancellation notifications and participant
+  notifications UI, admin cancel/refund UI and withdrawal refund
+  previews/results are additive. Existing routes and response fields
+  are preserved.
 - Section 3: cancelled events cannot be scheduled/published/unpublished;
   scheduling is frozen once attendance opens; identical schedule
   resubmission is a no-op instead of a version bump plus duplicate

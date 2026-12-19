@@ -1,5 +1,6 @@
 
 import { useState, useEffect, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -11,6 +12,7 @@ import { useAuth } from '../../Context/AuthContext';
 
 import {
     getMyRegistrations,
+    getMyInvoices,
     withdrawEntry
 } from '../../Services/ParticipantApi/participantService';
 
@@ -32,6 +34,8 @@ const WithdrawEntry = () => {
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
+    const [result, setResult] = useState(null);
+    const [invoicesByEntry, setInvoicesByEntry] = useState({});
 
     const {
         register,
@@ -54,7 +58,19 @@ const WithdrawEntry = () => {
             setLoading(true);
             setError('');
 
-            const response = await getMyRegistrations();
+            const [response, invoiceResponse] = await Promise.all([
+                getMyRegistrations(),
+                getMyInvoices().catch(() => ({ invoices: [] }))
+            ]);
+            const invoiceList = Array.isArray(invoiceResponse)
+                ? invoiceResponse
+                : invoiceResponse.invoices || [];
+            setInvoicesByEntry(Object.fromEntries(
+                invoiceList.map(invoice => [
+                    String(invoice.entry?._id || invoice.entry),
+                    invoice
+                ])
+            ));
 
             const myRegistrations = (
                 response.registrations || []
@@ -75,6 +91,7 @@ const WithdrawEntry = () => {
 
                 return (
                     ['Confirmed', 'Waiting'].includes(registration.status) &&
+                    !registration.event?.isCancelled &&
                     (isIndividual || isTeamCaptain)
                 );
             });
@@ -105,11 +122,13 @@ const WithdrawEntry = () => {
             setSubmitting(true);
             setError('');
             setSuccess('');
+            setResult(null);
 
             const response = await withdrawEntry(data.registrationId);
 
             const registration = response.registration;
 
+            setResult(registration);
             setSuccess(
                 `${response.message} Event: ${registration.eventCode}. ` +
                 `Status: ${registration.status}. ` +
@@ -154,6 +173,26 @@ const WithdrawEntry = () => {
                     {success && (
                         <div className="withdraw-entry-message success">
                             {success}
+                            {result?.refund && (
+                                <p>
+                                    Refund entitlement ({result.refund.refundPercentage}% of
+                                    verified payments): PKR {result.refund.refundEntitlement}.
+                                    Refund still due: PKR {result.refund.refundDue}.
+                                    Outstanding balance and any pending payment
+                                    submission have been voided.
+                                </p>
+                            )}
+                            {result?.refund?.invoiceId && (
+                                <p>
+                                    <Link to={`/participant/invoices?invoiceId=${result.refund.invoiceId}`}>
+                                        View your statement
+                                    </Link>
+                                    {' · '}
+                                    <Link to="/participant/notifications">
+                                        View notifications
+                                    </Link>
+                                </p>
+                            )}
                         </div>
                     )}
 
@@ -255,6 +294,50 @@ const WithdrawEntry = () => {
                                             {selectedRegistration.status}
                                         </strong>
                                     </div>
+
+                                    {(() => {
+                                        const invoice = invoicesByEntry[selectedRegistration._id];
+                                        const verified = Number(
+                                            invoice?.verifiedAmount ??
+                                            invoice?.statement?.verifiedAmount ??
+                                            invoice?.amountPaid ?? 0
+                                        );
+                                        const entitlement = Math.floor((verified * 90 + 50) / 100);
+                                        const balance = Number(
+                                            invoice?.outstandingBalance ??
+                                            invoice?.statement?.outstandingBalance ??
+                                            invoice?.balanceDue ?? 0
+                                        );
+                                        const hasPending = (invoice?.payments || [])
+                                            .some(payment => payment.status === 'Pending');
+                                        return selectedRegistration.status === 'Confirmed' ? (
+                                            <>
+                                                <div>
+                                                    <span>Verified payments</span>
+                                                    <strong>PKR {verified.toLocaleString('en-PK')}</strong>
+                                                </div>
+                                                <div>
+                                                    <span>Voluntary refund preview (90%)</span>
+                                                    <strong>PKR {entitlement.toLocaleString('en-PK')}</strong>
+                                                </div>
+                                                <div>
+                                                    <span>Outstanding balance voided</span>
+                                                    <strong>PKR {balance.toLocaleString('en-PK')}</strong>
+                                                </div>
+                                                {hasPending && (
+                                                    <div>
+                                                        <span>Pending payment</span>
+                                                        <strong>Will be voided</strong>
+                                                    </div>
+                                                )}
+                                            </>
+                                        ) : (
+                                            <div>
+                                                <span>Refund</span>
+                                                <strong>Waiting entries have no invoice or refund</strong>
+                                            </div>
+                                        );
+                                    })()}
                                 </div>
                             )}
 
@@ -280,6 +363,13 @@ const WithdrawEntry = () => {
                                 <p>
                                     This action is available only before
                                     the event registration closes.
+                                </p>
+
+                                <p>
+                                    Voluntary withdrawal refunds 90% of
+                                    verified payments (rounded to the nearest
+                                    rupee). Your statement remains available
+                                    after withdrawal.
                                 </p>
                             </div>
 

@@ -20,19 +20,25 @@ function Navbar() {
           { to: '/participant/profile', label: 'My Profile' },
           { to: '/participant/schedule', label: 'My Schedule' },
           { to: '/participant/registrations', label: 'My Registrations' },
+          { to: '/participant/invoices', label: 'My Statements' },
+          { to: '/participant/notifications', label: 'Notifications' },
           { to: '/participant/withdraw-entry', label: 'Withdraw Entry' }
         ];
 
       case 'Organizer':
         return [
           { to: '/organizer', label: 'Dashboard' },
-          { to: '/organizer/events', label: 'Manage Events' }
+          { to: '/organizer/events', label: 'Manage Events' },
+          { to: '/organizer/attendance', label: 'Attendance' },
+          { to: '/organizer/withdraw-entry', label: 'Withdraw Entry' }
         ];
 
       case 'Admin':
         return [
           { to: '/admin', label: 'Dashboard' },
-          { to: '/admin/users', label: 'Manage Users' }
+          { to: '/admin/users', label: 'Manage Users' },
+          { to: '/admin/payments', label: 'Payments' },
+          { to: '/admin/refunds', label: 'Refunds' }
         ];
 
       case 'Judge':

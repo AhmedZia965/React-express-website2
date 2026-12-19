@@ -122,6 +122,14 @@ const eventRegistrationSchema = new mongoose.Schema(
             default: null
         },
 
+        // Who/what caused the withdrawal; distinguishes an identical
+        // retry from a different operation on an already-withdrawn entry.
+        withdrawalType: {
+            type: String,
+            enum: ["Voluntary", "Organizer", "EventCancellation", null],
+            default: null
+        },
+
         expiredAt: {
             type: Date,
             default: null

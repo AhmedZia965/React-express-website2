@@ -292,3 +292,57 @@ export const rejectPayment = async (paymentId, reason) => {
 
     return response.data;
 };
+// Cancel Published Event (preserves cancellation/financial history)
+export const cancelAdminEvent = async (eventId, reason) => {
+    const response = await axios.post(
+        `${BASE_URL}/admin/events/${eventId}/cancel`,
+        { reason },
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};
+
+// Get Refund Workspace (entitlements, installments, history)
+export const getRefunds = async (filters = {}) => {
+    const params = new URLSearchParams();
+
+    ['q', 'eventId', 'invoiceId', 'entryId', 'onlyDue'].forEach((key) => {
+        const value = filters?.[key];
+
+        if (value !== undefined && value !== null && String(value).trim() !== '') {
+            params.set(key, String(value).trim());
+        }
+    });
+
+    const queryString = params.toString();
+    const response = await axios.get(
+        `${BASE_URL}/admin/refunds${queryString ? `?${queryString}` : ''}`,
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};
+
+// Record Refund Installment
+export const recordRefund = async (invoiceId, refundData) => {
+    const response = await axios.post(
+        `${BASE_URL}/admin/invoices/${invoiceId}/refunds`,
+        refundData,
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};

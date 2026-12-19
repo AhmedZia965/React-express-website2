@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -264,6 +264,8 @@ function getPaymentErrorMessage(err) {
 
 function Invoices() {
     const { user } = useAuth();
+    const [searchParams] = useSearchParams();
+    const deepLinkInvoiceId = searchParams.get('invoiceId');
 
     const [invoices, setInvoices] = useState([]);
     const [selectedInvoice, setSelectedInvoice] = useState(null);
@@ -318,6 +320,15 @@ function Invoices() {
     useEffect(() => {
         fetchInvoices();
     }, []);
+
+    // Deep link from a withdrawal/cancellation result:
+    // /participant/invoices?invoiceId=<id> opens that statement.
+    useEffect(() => {
+        if (deepLinkInvoiceId) {
+            handleViewInvoice(deepLinkInvoiceId);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [deepLinkInvoiceId]);
 
     const handleViewInvoice = async (invoiceId) => {
         try {

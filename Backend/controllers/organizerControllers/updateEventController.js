@@ -27,6 +27,14 @@ const updateEvent = async (req, res) => {
             });
         }
 
+        if (event.isCancelled) {
+            return res.status(409).json({
+                success: false,
+                code: "EVENT_CANCELLED",
+                message: "A cancelled event cannot be edited or reopened."
+            });
+        }
+
         if (req.body.code !== undefined) {
             return res.status(400).json({
                 success: false,

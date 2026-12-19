@@ -526,14 +526,25 @@ function ManageEvents() {
 
                                     <span
                                         className={`event-status ${
-                                            event.isPublished ? 'published' : 'draft'
+                                            event.isCancelled
+                                                ? 'cancelled'
+                                                : event.isPublished ? 'published' : 'draft'
                                         }`}
                                     >
-                                        {event.isPublished ? 'Published' : 'Draft'}
+                                        {event.isCancelled
+                                            ? 'Cancelled'
+                                            : event.isPublished ? 'Published' : 'Draft'}
                                     </span>
 
                                     {/* Publish / Unpublish / Schedule Actions */}
                                     <div className="event-actions">
+                                        {event.isCancelled ? (
+                                            <span>
+                                                Cancelled — history preserved; this
+                                                event cannot be reopened.
+                                            </span>
+                                        ) : (
+                                        <>
 
                                         {!event.isPublished ? (
                                             <button
@@ -581,6 +592,29 @@ function ManageEvents() {
                                                   ? ' (Open)'
                                                   : ''}
                                         </Link>
+
+                                        <Link
+                                            to={`/organizer/events/${event._id}/entries`}
+                                            className="schedule-event-button"
+                                        >
+                                            Entries
+                                        </Link>
+
+                                        <Link
+                                            to={`/organizer/events/${event._id}/waiting-list`}
+                                            className="schedule-event-button"
+                                        >
+                                            Waiting List
+                                        </Link>
+
+                                        <Link
+                                            to={`/organizer/events/${event._id}/withdraw`}
+                                            className="schedule-event-button"
+                                        >
+                                            Withdraw Entry
+                                        </Link>
+                                        </>
+                                        )}
 
                                     </div>
                                 </div>
