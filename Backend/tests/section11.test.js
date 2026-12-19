@@ -6,7 +6,7 @@ import { MongoMemoryReplSet } from "mongodb-memory-server";
 
 process.env.JWT_SECRET = "section11-test-secret";
 
-const { createApp } = await import("../app.js");
+const { createApp } = await import("../server.js");
 const { default: Festival } = await import("../models/Festival.js");
 const { default: User } = await import("../models/User.js");
 const { default: Event } = await import("../models/Event.js");

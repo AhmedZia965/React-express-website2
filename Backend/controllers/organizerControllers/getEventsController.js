@@ -40,6 +40,9 @@ const getOrganizerEvents = async (req, res) => {
                   );
             return {
                 ...event.toObject(),
+                // Legacy events predate the field; editors need a
+                // concrete version to send back as expectedEventVersion.
+                eventVersion: event.eventVersion || 0,
                 attendanceOpened: Boolean(attendance),
                 attendanceFinalized: Boolean(attendance?.isFinalized),
                 attendanceStatus: attendance

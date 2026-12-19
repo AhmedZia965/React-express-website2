@@ -31,7 +31,6 @@ const updateEventAttendance = async (req, res) => {
         const { updates, expectedAttendanceVersion } = req.body;
 
         if (
-            expectedAttendanceVersion !== undefined &&
             (!Number.isInteger(expectedAttendanceVersion) ||
                 expectedAttendanceVersion < 0)
         ) {
@@ -216,8 +215,10 @@ const updateEventAttendance = async (req, res) => {
                 return;
             }
 
+            // An identical resubmission is a replay, not a conflict,
+            // even when it carries the previous version.
             if (
-                expectedAttendanceVersion !== undefined &&
+                changed.length > 0 &&
                 expectedAttendanceVersion !== (attendance.attendanceVersion || 0)
             ) {
                 const error = createError(

@@ -30,7 +30,6 @@ const finalizeEventAttendance = async (req, res) => {
 
     const { expectedAttendanceVersion } = req.body || {};
     if (
-        expectedAttendanceVersion !== undefined &&
         (!Number.isInteger(expectedAttendanceVersion) ||
             expectedAttendanceVersion < 0)
     ) {
@@ -162,7 +161,6 @@ const finalizeEventAttendance = async (req, res) => {
             }
 
             if (
-                expectedAttendanceVersion !== undefined &&
                 expectedAttendanceVersion !== (attendance.attendanceVersion || 0)
             ) {
                 const error = createError(

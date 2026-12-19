@@ -123,7 +123,11 @@ const createTeam = async (req, res) => {
                     }
                 ],
                 rosterLocked: false,
-                status: "Draft"
+                status: "Draft",
+                // Festival time, not the schema's system-clock
+                // defaults; submittedAt is overwritten on submission.
+                registrationDate: currentTime,
+                submittedAt: currentTime
             });
 
             await newTeam.save({ session });

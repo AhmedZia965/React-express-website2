@@ -118,7 +118,10 @@ function TeamEvaluationForm({
         try {
             await saveEvaluationDraft(eventId, team.registrationId, {
                 scores: parsed.data,
-                expectedEvaluationVersion: evaluation.evaluationVersion || 0
+                // Required by the server on draft and submit alike:
+                // always send the loaded evaluation's version (0 before
+                // the first draft/submission; refreshed on reload/409).
+                expectedEvaluationVersion: evaluation.evaluationVersion ?? 0
             });
             setMessage('Private draft saved. It does not replace any submitted score.');
             await onChanged();
@@ -144,7 +147,7 @@ function TeamEvaluationForm({
                 {
                     scores: data,
                     expectedEvaluationVersion:
-                        evaluation.evaluationVersion || 0
+                        evaluation.evaluationVersion ?? 0
                 }
             );
             setMessage(

@@ -65,6 +65,11 @@ export const getEvaluationHistory = async (eventId, registrationId) => {
 };
 
 // Save Private Evaluation Draft
+// draftData.expectedEvaluationVersion is required by the server:
+// pass the evaluationVersion from the evaluation that was loaded
+// (0 before the first draft/submission). A stale version is
+// rejected with 409 STALE_EVALUATION_VERSION plus currentEvaluation.
+// It is always sent, defaulting to 0 only if a caller omits it.
 export const saveEvaluationDraft = async (
     eventId,
     registrationId,
@@ -72,7 +77,11 @@ export const saveEvaluationDraft = async (
 ) => {
     const response = await axios.put(
         `${BASE_URL}/judge/competitions/${eventId}/teams/${registrationId}/draft`,
-        draftData,
+        {
+            ...draftData,
+            expectedEvaluationVersion:
+                draftData?.expectedEvaluationVersion ?? 0
+        },
         {
             headers: {
                 Authorization: `Bearer ${getToken()}`
@@ -84,6 +93,8 @@ export const saveEvaluationDraft = async (
 };
 
 // Submit Or Revise Evaluation
+// evaluationData.expectedEvaluationVersion is required by the
+// server, exactly as for drafts (see saveEvaluationDraft above).
 export const submitEvaluation = async (
     eventId,
     registrationId,
@@ -91,7 +102,11 @@ export const submitEvaluation = async (
 ) => {
     const response = await axios.post(
         `${BASE_URL}/judge/competitions/${eventId}/teams/${registrationId}/submit`,
-        evaluationData,
+        {
+            ...evaluationData,
+            expectedEvaluationVersion:
+                evaluationData?.expectedEvaluationVersion ?? 0
+        },
         {
             headers: {
                 Authorization: `Bearer ${getToken()}`

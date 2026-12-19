@@ -46,6 +46,20 @@ const createVenue = async (req, res) => {
 
         const normalizedCode = code.trim().toUpperCase();
 
+        // Audit time is always the festival clock, so the festival
+        // must be configured before a venue can be created; there is
+        // no system-clock fallback. Checked before any mutation.
+        const festival = await Festival.findOne()
+            .select("festivalClock")
+            .lean();
+
+        if (!festival?.festivalClock) {
+            return res.status(404).json({
+                success: false,
+                message: "Festival has not been configured."
+            });
+        }
+
         const existingVenue = await Venue.findOne({
             code: normalizedCode
         });
@@ -77,12 +91,6 @@ const createVenue = async (req, res) => {
             capacity
         });
 
-        // Festival clock when configured; venue creation is allowed
-        // before configuration, so fall back to the current time.
-        const festival = await Festival.findOne()
-            .select("festivalClock")
-            .lean();
-
         await AuditLog.create([{
             actorType: "User",
             actor: req.user._id,
@@ -91,7 +99,7 @@ const createVenue = async (req, res) => {
             entityType: "Venue",
             entity: venue._id,
             event: null,
-            occurredAt: festival?.festivalClock || new Date(),
+            occurredAt: festival.festivalClock,
             before: null,
             after: {
                 code: venue.code,

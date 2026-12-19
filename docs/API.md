@@ -120,6 +120,62 @@ with `409` and `affectedEvents`.
 Workshop registration, team creation and team-entry submission reject
 cancelled events. All other registration behaviour is unchanged.
 
+## Organizer event create and update (Organizer only)
+
+### `POST /api/organizer/events`
+Body: `{ code, title, description, format, capacity, fee, openingTime,
+closingTime }`. Creates a draft (`201`). Codes are unique
+(case-insensitive, letters/numbers, stored uppercase; duplicate `409`),
+`format` is `Workshop` or `Competition`, capacity is a whole number
+1–24, fee a whole number PKR 0–5000, and opening/closing must fall
+within the festival period (Pakistan time) with closing after opening.
+Every event carries `eventVersion` (starting at `0`), returned on
+create, on `GET /api/organizer/events` and on update, for use as
+`expectedEventVersion` below.
+
+### `PUT /api/organizer/events/:id`
+Owner only (another organizer's event is `404`). Body: any of
+`{ title, description, format, capacity, fee, openingTime,
+closingTime }` plus `expectedEventVersion` (the frontend service always sends it) — the
+`eventVersion` of the event data the caller loaded. The event `code`
+cannot be changed, unknown fields are rejected, and the create-time
+validation above still applies (including the festival window). Once
+the festival clock reaches opening time only `title` and `description`
+may change; a scheduled event's `format` is fixed and a capacity
+increase must still fit its allocated venue's seats (workshop: 1 seat
+per place; competition: 4 seats per team place).
+
+Version, idempotency, capacity and lock rules:
+
+- A stale `expectedEventVersion` (the event changed since it was
+  loaded) is rejected `409` with code `STALE_EVENT_VERSION` and
+  `currentEvent`, the event now in force, so the caller can reload it
+  and show the server message instead of overwriting the newer edit.
+- Resubmitting values identical to the current event is an idempotent
+  no-op: `200` with `unchanged: true`, no `eventVersion` bump and no
+  duplicate audit record. This also covers an identical retry after a
+  lost response, even though its `expectedEventVersion` is by then
+  behind the version the first attempt created.
+- A real change applies once, increments `eventVersion` by one and
+  writes an audit record with actor, festival time and before/after
+  values.
+- Capacity cannot be reduced below the number of confirmed entries
+  (participant places for a workshop, team places for a competition);
+  such an update is rejected `409 CAPACITY_BELOW_CONFIRMED` (with `confirmedCount`) and the event is left unchanged. Format changes with existing entries are rejected `400 FORMAT_LOCKED`.
+- Edits are locked once attendance has opened (or been finalized) and
+  after competition results have been published; locked updates are
+  rejected `409 ATTENDANCE_OPENED` / `ATTENDANCE_FINALIZED` /
+  `RESULTS_PUBLISHED` and change nothing. Invalid ids are
+  `400 INVALID_EVENT_ID`; a malformed version is
+  `400 INVALID_EVENT_VERSION`; an update with no editable fields is `400`. A cancelled
+  event cannot be edited at all (`409 EVENT_CANCELLED`).
+
+There is currently no organizer event-edit page in the frontend
+(Manage Events creates and publishes/unpublishes); the
+`updateEvent(eventId, eventData, expectedEventVersion)` service sends
+the loaded `eventVersion` as `expectedEventVersion` for any future
+edit UI.
+
 ## Section 3 — Event scheduling (Organizer only)
 
 The organizer assigns each owned event to one venue on one of the three
@@ -391,7 +447,9 @@ Open, update and finalize write audit records with actor, festival
 time and before/after values (retrieval is Section 11).
 
 ### `GET /api/organizer/events` (Organizer only)
-Existing event fields preserved; each event adds `attendanceOpened`,
+Existing event fields preserved (including `eventVersion`, the value
+to send back as `expectedEventVersion` when updating the event); each
+event adds `attendanceOpened`,
 `attendanceFinalized`, `attendanceStatus`
 (`NotOpened`/`Open`/`Finalized`), `attendanceVersion`,
 `canOpenAttendance` and `canOpenAttendanceReason`.
@@ -418,15 +476,21 @@ are preserved.
 
 ### `PUT /api/organizer/events/:id/attendance` (Organizer only)
 Body: `{ updates: [{ registrationId, participantId, status }],
-expectedAttendanceVersion? }` where status is `Present` or `Absent`.
-Only frozen-roster members can be marked; Present requires a fully
-settled entry. A stale `expectedAttendanceVersion` is rejected `409`
-with `currentAttendance`. Repeating identical decisions is a no-op
+expectedAttendanceVersion }` where status is `Present` or `Absent`.
+`expectedAttendanceVersion` is required — the `attendanceVersion` of
+the attendance record the caller loaded (`0` for a freshly opened
+record); omitting it is rejected. Only frozen-roster members can be
+marked; Present requires a fully settled entry. A stale
+`expectedAttendanceVersion` is rejected `409` with
+`currentAttendance`, so the caller reloads the current record (and
+its version) before saving again. Repeating identical decisions is a no-op
 (`unchanged: true`, no version bump or duplicate audit), including
 after finalization; a conflicting change after finalization is `409`.
 
 ### `PUT /api/organizer/events/:id/attendance/finalize` (Organizer only)
-Body: `{ expectedAttendanceVersion? }`. Rejected while any member is
+Body: `{ expectedAttendanceVersion }` — required, exactly as for the
+attendance update above; a stale value is rejected `409` with
+`currentAttendance`. Rejected while any member is
 Pending, or if a Present member's entry is not fully settled.
 Finalizes, records qualification/exclusion per competition entry and
 locks the record. Repeating finalization returns the recorded outcome
@@ -555,8 +619,12 @@ preserved as numbered versions with author and festival time, and may be
 revised until results publication locks them (Section 9). Identical retries
 return the recorded outcome (`idempotentReplay: true`) with no duplicate
 version or audit record; audit records contain the act and version only,
-never score values. Stale writes using `expectedEvaluationVersion` return
-`409 STALE_EVALUATION_VERSION` with `currentEvaluation`.
+never score values. `expectedEvaluationVersion` is required on both
+draft save and submission — the `evaluationVersion` of the evaluation
+the caller loaded (`0` before the first draft/submission); omitting
+it is rejected. A stale value returns
+`409 STALE_EVALUATION_VERSION` with `currentEvaluation`, so the
+caller reloads the current evaluation (and its version) first.
 
 ### `GET /api/judge/profile` (Judge only)
 
@@ -578,13 +646,15 @@ workshops return `409 WORKSHOP_NOT_SCORED`. No member emails are exposed.
 
 ### `PUT /api/judge/competitions/:eventId/teams/:registrationId/draft`
 
-Body `{ scores: { design?, execution?, impact? }, expectedEvaluationVersion? }`.
+Body `{ scores: { design?, execution?, impact? },
+expectedEvaluationVersion }` (version required, see above).
 Partial private draft; `null` clears a criterion. Requires final attendance
 and an eligible team (`409 ATTENDANCE_NOT_FINAL` / `409 TEAM_NOT_ELIGIBLE`).
 
 ### `POST /api/judge/competitions/:eventId/teams/:registrationId/submit`
 
-Body `{ scores: { design, execution, impact }, expectedEvaluationVersion? }`.
+Body `{ scores: { design, execution, impact },
+expectedEvaluationVersion }` (version required, see above).
 Submits or revises; each version is preserved. Locked evaluations return
 `409 EVALUATION_LOCKED`.
 
@@ -906,6 +976,19 @@ Intentional changes required by the spec:
   notifications; festival dates lock after publication/allocation;
   invalid event ids return `400` instead of `500`. Existing scheduling
   routes, fields and the draft-allocation workflow are preserved.
+- Post-Section 12 hardening: organizer event update is version-guarded
+  (`eventVersion` / required `expectedEventVersion`, `409
+  STALE_EVENT_VERSION` with `currentEvent`, identical retries return
+  `unchanged: true`, capacity cannot drop below the confirmed count,
+  and edits lock after attendance opens or results are published);
+  `expectedAttendanceVersion` (attendance save and finalize) and
+  `expectedEvaluationVersion` (evaluation draft and submit) are now
+  required rather than optional. Internally the backend has a single
+  entry point, `Backend/server.js` (the former `app.js` was merged
+  into it), and the assessment-account seed script was removed —
+  assessment accounts are created manually and their credentials are
+  shared only through the private submission. No route, service
+  export or response field was removed by these changes.
 - Section 11: financial reports, entry/reference history lookup and
   audit tracing are additive admin endpoints and pages; statement
   refund paid/due figures are recomputed from installment records so
@@ -929,11 +1012,25 @@ Intentional changes required by the spec:
 - Auth, payment-submission and appeal-submission endpoints are rate
   limited per identity/IP and return `429 RATE_LIMITED` with a
   `Retry-After` header when exceeded. Counting is in-memory and
-  per-instance (see `docs/DEPLOYMENT.md`).
+  per-instance: counters reset when an instance restarts and are not
+  shared between instances, so with several instances running the
+  effective limit is per instance. Deployment is handled by the user
+  outside this repository's documentation.
 - Protected routes require `Authorization: Bearer <JWT>`; the server
   reloads the user record on every request and enforces the role in
   the route inventory below. Ownership/roster/assignment checks are
   enforced inside controllers as documented per section.
+
+### Backend entry point and assessment accounts
+
+The backend has one entry point: `Backend/server.js` (started with
+`npm start` in `Backend/`); the former `app.js` was merged into it, so
+there is no separate app module to import or deploy. There is no
+assessment-account seed script in the repository: assessment accounts
+are created manually in the deployed system, and their credentials
+are shared only through the private submission, never committed.
+Deployment itself (hosting, environment variables, redeploys) is
+handled by the user and is not documented here.
 
 ### Idempotency and stale-version matrix
 
@@ -948,6 +1045,7 @@ Reusing an identifier for a different operation is rejected.
 | Workshop registration | Returns existing Waiting/Confirmed registration | Team entry in same event rejected | Festival/event transaction locks |
 | Team entry submission | Returns existing Waiting/Confirmed submission | Withdrawn/expired team cannot resubmit | Festival/event transaction locks |
 | Event publish / unpublish | Returns current event, no duplicate audit | Cancelled/attendance-open guards still apply | State check under ownership |
+| Event update | Identical values return `unchanged: true`, no version bump/audit | Capacity below confirmed count rejected; edits locked after attendance opens / results published; cancelled `409 EVENT_CANCELLED` | `expectedEventVersion` sent by the client, stale `409 STALE_EVENT_VERSION` + `currentEvent` |
 | Scheduling / move | Identical allocation is a no-op, no version bump/notifications | Conflicts return affected records, original intact | `expectedScheduleVersion`, `409` + `currentSchedule` |
 | Venue create | Same code/name/capacity returns existing venue | Same code, different details `409 VENUE_CODE_TAKEN` | Unique code index |
 | Venue update | Identical update is unaudited no-change | Capacity below allocations `409` with affected events | Festival schedule lock |
@@ -958,8 +1056,8 @@ Reusing an identifier for a different operation is rejected.
 | Withdrawal (participant/organizer) | Replays recorded withdrawal/refund outcome | Different organizer reason / other withdrawal type `409` | Entry state + transaction lock |
 | Event cancellation | Replays existing cancellation record | Cancelled event cannot reopen through any route | Attendance-open guard + lock |
 | Refund installment | Same transaction ID/invoice/amount replays installment | Same ID for different operation, or colliding with a payment reference, `409 TRANSACTION_ID_REUSED` | Per-invoice cap under lock |
-| Attendance open / save / finalize | `alreadyOpened` / unchanged save / `alreadyFinalized` replay | Conflicting post-final change `409` | `expectedAttendanceVersion`, stale `409` + current attendance |
-| Evaluation draft / submit | Identical draft/submission replays, one version | Locked after publication; assignment fixed after first submission | Evaluation version, stale `409` |
+| Attendance open / save / finalize | `alreadyOpened` / unchanged save / `alreadyFinalized` replay | Conflicting post-final change `409` | Required `expectedAttendanceVersion` on save/finalize, stale `409` + current attendance |
+| Evaluation draft / submit | Identical draft/submission replays, one version | Locked after publication; assignment fixed after first submission | Required `expectedEvaluationVersion` on draft/submit, stale `409 STALE_EVALUATION_VERSION` + current evaluation |
 | Results publication | Replays existing publication version | Missing evaluations / no qualified team `409` with blockers | Immutable versioned records |
 | Appeal submission | Identical appeal replays | Second appeal/criterion for team rejected | Unique event+registration index |
 | Appeal ruling | Identical ruling replays, one republication | Different ruling `409`; superseded ranking `409 SUPERSEDED_RANKING` | `expectedResultVersion` fresh-review check |
@@ -1077,5 +1175,8 @@ values on newer errors).
 | PUT | `/api/judge/competitions/:eventId/teams/:registrationId/draft` | Judge |
 | POST | `/api/judge/competitions/:eventId/teams/:registrationId/submit` | Judge |
 
-Deployment, environment variables, assessment-account seeding and the
-private submission checklist live in `docs/DEPLOYMENT.md`.
+Deployment and environment variables are handled by the user outside
+this repository's documentation. Assessment accounts are created
+manually (there is no seed script) and their credentials, like the
+rest of the private submission, are shared privately — never
+committed to the repository.

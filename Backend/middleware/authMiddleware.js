@@ -16,7 +16,7 @@ const authMiddleware = async (req, res, next) => {
 
         const token = authHeader.split(" ")[1];
 
-        const decoded = jwt.verify(token, requireJwtSecret());
+        const decoded = jwt.verify(token, requireJwtSecret(), { algorithms: ["HS256"] });
 
         const user = await User.findById(decoded.id);
 

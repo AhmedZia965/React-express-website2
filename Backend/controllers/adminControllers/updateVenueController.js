@@ -224,8 +224,9 @@ const updateVenue = async (req, res) => {
                         entityType: "Venue",
                         entity: venue._id,
                         event: null,
-                        occurredAt:
-                            festival?.festivalClock || new Date(),
+                        // The festival lock above guarantees the
+                        // festival (and its clock) exists.
+                        occurredAt: festival.festivalClock,
                         before: beforeVenue,
                         after: afterVenue,
                         details: { venueCode: venue.code }

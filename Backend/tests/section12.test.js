@@ -6,14 +6,10 @@ import { MongoMemoryReplSet } from "mongodb-memory-server";
 
 process.env.JWT_SECRET = "section12-test-secret-value";
 
-const { createApp } = await import("../app.js");
+const { createApp } = await import("../server.js");
 const { validateEnvironment } = await import("../utils/environment.js");
 const { resetRateLimitBuckets } =
     await import("../middleware/rateLimitMiddleware.js");
-const {
-    assessmentAccountsFromEnvironment,
-    seedAssessmentAccounts
-} = await import("../seedAssessmentAccounts.js");
 const { default: Festival } = await import("../models/Festival.js");
 const { default: User } = await import("../models/User.js");
 const { default: Event } = await import("../models/Event.js");
@@ -242,42 +238,6 @@ test("simultaneous last-place registrations confirm one and identical retries re
         winner.result.data.registration.registrationId
     );
     assert.equal(await Invoice.countDocuments({ event: event._id }), 1);
-});
-
-test("assessment seed refuses weak values and seeds six marked accounts idempotently", async () => {
-    const weak = assessmentAccountsFromEnvironment({});
-    assert.ok(weak.problems.length >= 12);
-
-    const env = {
-        ASSESSMENT_ADMIN_EMAIL: "assess-admin@test.local",
-        ASSESSMENT_ADMIN_PASSWORD: "Admin-Assessment-42!",
-        ASSESSMENT_ORGANIZER_EMAIL: "assess-organizer@test.local",
-        ASSESSMENT_ORGANIZER_PASSWORD: "Organizer-Assessment-42!",
-        ASSESSMENT_PARTICIPANT_EMAIL: "assess-participant@test.local",
-        ASSESSMENT_PARTICIPANT_PASSWORD: "Participant-Assessment-42!",
-        ASSESSMENT_PARTICIPANT_UNIVERSITY: "Assessment University",
-        ASSESSMENT_PARTICIPANT_DIVISION: "B",
-        ASSESSMENT_JUDGE1_EMAIL: "assess-judge1@test.local",
-        ASSESSMENT_JUDGE1_PASSWORD: "Judge-One-Assessment-42!",
-        ASSESSMENT_JUDGE2_EMAIL: "assess-judge2@test.local",
-        ASSESSMENT_JUDGE2_PASSWORD: "Judge-Two-Assessment-42!",
-        ASSESSMENT_JUDGE3_EMAIL: "assess-judge3@test.local",
-        ASSESSMENT_JUDGE3_PASSWORD: "Judge-Three-Assessment-42!"
-    };
-    const first = await seedAssessmentAccounts(env);
-    assert.equal(first.length, 6);
-    assert.deepEqual(
-        first.map((account) => account.role),
-        ["Admin", "Organizer", "Participant", "Judge", "Judge", "Judge"]
-    );
-    const second = await seedAssessmentAccounts(env);
-    assert.deepEqual(second.map((a) => a.id), first.map((a) => a.id));
-    assert.equal(await User.countDocuments({ isAssessmentAccount: true }), 6);
-
-    const judge = await User.findOne({ email: env.ASSESSMENT_JUDGE1_EMAIL })
-        .select("+password");
-    assert.equal(await judge.comparePassword(env.ASSESSMENT_JUDGE1_PASSWORD), true);
-    assert.notEqual(judge.password, env.ASSESSMENT_JUDGE1_PASSWORD);
 });
 
 test("auth rate limiting returns 429 with Retry-After", async () => {

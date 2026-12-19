@@ -6,7 +6,7 @@ import { MongoMemoryReplSet } from "mongodb-memory-server";
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || "section7-test-secret";
 
-const { createApp } = await import("../app.js");
+const { createApp } = await import("../server.js");
 const { default: Festival } = await import("../models/Festival.js");
 const { default: User } = await import("../models/User.js");
 const { default: Event } = await import("../models/Event.js");
@@ -960,6 +960,7 @@ test("inconsistent cancelled state cannot accept/verify payments or edit attenda
         `/api/organizer/events/${event3._id}/attendance`, {
             method: "PUT", token: organizer.token,
             body: {
+                expectedAttendanceVersion: 0,
                 updates: [{
                     registrationId: String(reg3.entry._id),
                     participantId: String(p3.user._id),

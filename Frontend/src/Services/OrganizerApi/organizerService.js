@@ -38,10 +38,36 @@ export const getOrganizerEvents = async () => {
 };
 
 // Update Event
-export const updateEvent = async (eventId, eventData) => {
+// There is currently no organizer event-edit UI (ManageEvents only
+// creates and publishes/unpublishes), so this service has no caller
+// yet; it is kept ready for one. expectedEventVersion is required by
+// the server: pass the eventVersion from the event data that was
+// loaded (as the third argument, or as eventData.expectedEventVersion
+// / eventData.eventVersion). A stale version is rejected with
+// 409 STALE_EVENT_VERSION plus currentEvent, so the caller can reload
+// the current event and show the server message; an identical retry
+// returns 200 with unchanged: true and does not bump eventVersion,
+// while a real change bumps eventVersion and writes an audit record.
+// Capacity cannot be reduced below the confirmed count, and edits are
+// locked after results publication or once attendance has opened;
+// those rejections carry the server message for the caller to show.
+export const updateEvent = async (
+    eventId,
+    eventData,
+    expectedEventVersion
+) => {
+    const { eventVersion, ...updateData } = eventData || {};
+
     const response = await axios.put(
         `${BASE_URL}/organizer/events/${eventId}`,
-        eventData,
+        {
+            ...updateData,
+            expectedEventVersion:
+                expectedEventVersion ??
+                updateData.expectedEventVersion ??
+                eventVersion ??
+                0
+        },
         {
             headers: {
                 Authorization: `Bearer ${getToken()}`
@@ -209,9 +235,11 @@ export const getEventAttendance = async (eventId) => {
 };
 
 // Update Event Attendance
-// expectedAttendanceVersion is optional so existing two-argument calls
-// keep working; when supplied it guards against overwriting a record
-// that changed since it was loaded (the server answers 409).
+// expectedAttendanceVersion is required by the server: pass the
+// attendanceVersion from the attendance record that was loaded. It
+// guards against overwriting a record that changed since it was
+// loaded (the server answers 409 with currentAttendance). It is
+// always sent; 0 is the version of a freshly opened record.
 export const updateEventAttendance = async (
     eventId,
     updates,
@@ -221,10 +249,7 @@ export const updateEventAttendance = async (
         `${BASE_URL}/organizer/events/${eventId}/attendance`,
         {
             updates,
-            ...(expectedAttendanceVersion !== undefined &&
-            expectedAttendanceVersion !== null
-                ? { expectedAttendanceVersion }
-                : {})
+            expectedAttendanceVersion: expectedAttendanceVersion ?? 0
         },
         {
             headers: {
@@ -237,19 +262,18 @@ export const updateEventAttendance = async (
 };
 
 // Finalize Event Attendance
-// expectedAttendanceVersion is optional so existing one-argument calls
-// keep working; when supplied it guards against finalizing a record
-// that changed since it was loaded (the server answers 409).
+// expectedAttendanceVersion is required by the server: pass the
+// attendanceVersion from the attendance record that was loaded. It
+// guards against finalizing a record that changed since it was
+// loaded (the server answers 409 with currentAttendance). It is
+// always sent; 0 is the version of a freshly opened record.
 export const finalizeEventAttendance = async (
     eventId,
     expectedAttendanceVersion
 ) => {
     const response = await axios.put(
         `${BASE_URL}/organizer/events/${eventId}/attendance/finalize`,
-        expectedAttendanceVersion !== undefined &&
-        expectedAttendanceVersion !== null
-            ? { expectedAttendanceVersion }
-            : {},
+        { expectedAttendanceVersion: expectedAttendanceVersion ?? 0 },
         {
             headers: {
                 Authorization: `Bearer ${getToken()}`

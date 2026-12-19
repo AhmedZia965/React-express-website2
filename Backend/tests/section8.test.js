@@ -6,7 +6,7 @@ import { MongoMemoryReplSet } from "mongodb-memory-server";
 
 process.env.JWT_SECRET = "section8-test-secret";
 
-const { createApp } = await import("../app.js");
+const { createApp } = await import("../server.js");
 const { default: Festival } = await import("../models/Festival.js");
 const { default: User } = await import("../models/User.js");
 const { default: Event } = await import("../models/Event.js");
@@ -193,7 +193,7 @@ const seedAttendance = async (event, seededTeams, { finalized = true } = {}) =>
         finalizedAt: finalized ? CLOCK : null
     });
 
-const draft = (event, team, judge, scores, expectedEvaluationVersion) =>
+const draft = (event, team, judge, scores, expectedEvaluationVersion = 0) =>
     call(
         `/api/judge/competitions/${event._id}/teams/${team.entry._id}/draft`,
         {
@@ -203,7 +203,7 @@ const draft = (event, team, judge, scores, expectedEvaluationVersion) =>
         }
     );
 
-const submit = (event, team, judge, scores, expectedEvaluationVersion) =>
+const submit = (event, team, judge, scores, expectedEvaluationVersion = 0) =>
     call(
         `/api/judge/competitions/${event._id}/teams/${team.entry._id}/submit`,
         {

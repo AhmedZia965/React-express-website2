@@ -85,7 +85,7 @@ const deleteVenue = async (req, res) => {
                     entityType: "Venue",
                     entity: venue._id,
                     event: null,
-                    occurredAt: festival?.festivalClock || new Date(),
+                    occurredAt: festival.festivalClock,
                     before: beforeVenue,
                     after: null,
                     details: { venueCode: venue.code }

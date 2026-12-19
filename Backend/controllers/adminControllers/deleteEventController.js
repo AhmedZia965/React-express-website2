@@ -30,12 +30,20 @@ const deleteEvent = async (req, res) => {
 
         await session.withTransaction(async () => {
             // Serialize against attendance opening (which takes the
-            // same festival lock) when a festival is configured.
-            await Festival.updateOne(
+            // same festival lock). The festival must be configured:
+            // the deletion audit is stamped with the festival clock,
+            // never the system clock, so fail before any mutation.
+            const festivalLock = await Festival.updateOne(
                 { _id: "UNIVERSITY_TECH_FESTIVAL" },
                 { $inc: { registrationVersion: 1 } },
                 { session }
             );
+
+            if (festivalLock.matchedCount !== 1) {
+                const error = new Error("Festival has not been configured.");
+                error.statusCode = 404;
+                throw error;
+            }
 
             const event = await Event.findById(id).session(session);
 
@@ -159,7 +167,7 @@ const deleteEvent = async (req, res) => {
                     entityType: "Event",
                     entity: event._id,
                     event: event._id,
-                    occurredAt: festival?.festivalClock || new Date(),
+                    occurredAt: festival.festivalClock,
                     before: {
                         code: event.code,
                         title: event.title,

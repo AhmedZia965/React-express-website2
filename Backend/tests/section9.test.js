@@ -6,7 +6,7 @@ import { MongoMemoryReplSet } from "mongodb-memory-server";
 
 process.env.JWT_SECRET = "section9-test-secret";
 
-const { createApp } = await import("../app.js");
+const { createApp } = await import("../server.js");
 const { default: Festival } = await import("../models/Festival.js");
 const { default: User } = await import("../models/User.js");
 const { default: Event } = await import("../models/Event.js");
@@ -546,7 +546,7 @@ test("publish computes rankings, excludes unqualified, locks, notifies once", as
         {
             method: "PUT",
             token: judges[0].token,
-            body: { scores: { design: 10 } }
+            body: { scores: { design: 10 }, expectedEvaluationVersion: 0 }
         }
     );
     assert.equal(draftAfter.status, 409);
@@ -556,7 +556,7 @@ test("publish computes rankings, excludes unqualified, locks, notifies once", as
         {
             method: "POST",
             token: judges[0].token,
-            body: { scores: { design: 10, execution: 10, impact: 10 } }
+            body: { scores: { design: 10, execution: 10, impact: 10 }, expectedEvaluationVersion: 0 }
         }
     );
     assert.equal(reviseAfter.status, 409);

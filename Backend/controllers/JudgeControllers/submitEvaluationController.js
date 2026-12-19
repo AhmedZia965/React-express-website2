@@ -22,10 +22,7 @@ const submitEvaluation = async (req, res) => {
             requireAll: true
         });
         const expected = req.body?.expectedEvaluationVersion;
-        if (
-            expected !== undefined &&
-            (!Number.isInteger(expected) || expected < 0)
-        ) {
+        if (!Number.isInteger(expected) || expected < 0) {
             throw createEvaluationError(
                 "A valid expected evaluation version is required.",
                 400,
@@ -65,10 +62,7 @@ const submitEvaluation = async (req, res) => {
                 return;
             }
 
-            if (
-                expected !== undefined &&
-                expected !== (evaluation?.evaluationVersion || 0)
-            ) {
+            if (expected !== (evaluation?.evaluationVersion || 0)) {
                 const error = createEvaluationError(
                     "This evaluation has changed. Refresh and try again.",
                     409,

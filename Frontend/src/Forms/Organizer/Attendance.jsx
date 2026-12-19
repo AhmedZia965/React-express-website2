@@ -488,8 +488,12 @@ const Attendance = () => {
         return updates;
     };
 
+    // Required by the server on both save and finalize: always send
+    // the version of the record currently loaded (refreshed after
+    // every reload, including the reload following a 409). A freshly
+    // opened record is version 0.
     const attendanceVersion =
-        attendance?.attendanceVersion ?? attendance?.version;
+        attendance?.attendanceVersion ?? attendance?.version ?? 0;
 
     const handleSaveAttendance = async () => {
         const updates = getUpdates();

@@ -137,6 +137,14 @@ const eventSchema = new mongoose.Schema(
             default: 0
         },
 
+        // Optimistic-concurrency version for organizer event edits.
+        // Incremented only by a genuine updateEvent change; an
+        // identical retry leaves it untouched.
+        eventVersion: {
+            type: Number,
+            default: 0
+        },
+
         // Three distinct judges assigned to a competition.
         assignedJudges: {
             type: [{

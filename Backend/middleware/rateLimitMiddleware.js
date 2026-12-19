@@ -1,6 +1,6 @@
 // Small in-memory rate limiter using only existing dependencies.
 //
-// Limitation (documented in docs/DEPLOYMENT.md): counters live in this
+// Limitation: counters live in this
 // process, so limits are per-instance. That is a useful brake on the
 // current single-instance deployment, but a multi-instance deployment
 // should move counting to a shared store. Counters reset on restart.

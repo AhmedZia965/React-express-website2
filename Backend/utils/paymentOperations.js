@@ -167,8 +167,16 @@ export const auditPaymentOperation = async ({
 };
 
 export const sendPaymentError = (res, error, fallbackMessage) => {
-    const statusCode = error.statusCode || 400;
-    return res.status(statusCode).json({
+    // Business errors carry a statusCode and a client-safe message;
+    // anything else is internal and must not leak its message.
+    if (!error.statusCode) {
+        return res.status(500).json({
+            success: false,
+            code: "INTERNAL_ERROR",
+            message: fallbackMessage
+        });
+    }
+    return res.status(error.statusCode).json({
         success: false,
         code: error.code || "PAYMENT_ERROR",
         message: error.message || fallbackMessage,
