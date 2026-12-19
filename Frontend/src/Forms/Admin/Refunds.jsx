@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useForm } from 'react-hook-form';
+import { z } from 'zod';
+import { zodResolver } from '@hookform/resolvers/zod';
 
 import { getRefunds, recordRefund } from '../../Services/AdminApi/adminService';
 
@@ -21,6 +24,92 @@ function formatDate(date) {
 const money = (amount) =>
     `PKR ${Number(amount || 0).toLocaleString('en-PK')}`;
 
+
+// Same Zod + react-hook-form pattern as Payments/AdminDashboard forms.
+const refundSchema = (refundDue) => z.object({
+    amount: z.coerce
+        .number()
+        .int('Refund amount must be a whole number.')
+        .positive('Refund amount must be greater than zero.')
+        .max(refundDue,
+            `Refund exceeds the outstanding refundable amount of PKR ${refundDue}.`),
+    transactionId: z.string()
+        .trim()
+        .min(1, 'Transaction ID is required.')
+        .max(100, 'Transaction ID cannot exceed 100 characters.'),
+    paymentId: z.string().optional()
+});
+
+function RefundInstallmentForm({ invoice, submitting, onRecord }) {
+    const {
+        register,
+        handleSubmit,
+        reset,
+        formState: { errors }
+    } = useForm({
+        resolver: zodResolver(refundSchema(invoice.refundDue)),
+        defaultValues: { amount: '', transactionId: '', paymentId: '' }
+    });
+
+    const verifiedPayments = (invoice.payments || [])
+        .filter((payment) => payment.status === 'Verified');
+
+    const onSubmit = async (data) => {
+        const recorded = await onRecord(invoice, data);
+        if (recorded) {
+            reset({ amount: '', transactionId: '', paymentId: '' });
+        }
+    };
+
+    return (
+        <form className="refunds-form" onSubmit={handleSubmit(onSubmit)}>
+            <label>
+                Amount (max {money(invoice.refundDue)})
+                <input
+                    type="number"
+                    min="1"
+                    max={invoice.refundDue}
+                    step="1"
+                    {...register('amount')}
+                />
+                {errors.amount && (
+                    <span className="form-error">{errors.amount.message}</span>
+                )}
+            </label>
+            <label>
+                Transaction ID
+                <input
+                    type="text"
+                    maxLength="100"
+                    placeholder="Distinct transaction ID"
+                    {...register('transactionId')}
+                />
+                {errors.transactionId && (
+                    <span className="form-error">
+                        {errors.transactionId.message}
+                    </span>
+                )}
+            </label>
+            {verifiedPayments.length > 0 && (
+                <label>
+                    Against verified payment (optional)
+                    <select {...register('paymentId')}>
+                        <option value="">Not allocated</option>
+                        {verifiedPayments.map((payment) => (
+                            <option key={payment._id} value={payment._id}>
+                                {payment.reference} · {money(payment.amount)}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+            )}
+            <button type="submit" disabled={submitting}>
+                {submitting ? 'Recording…' : 'Record installment'}
+            </button>
+        </form>
+    );
+}
+
 function Refunds() {
     const [invoices, setInvoices] = useState([]);
     const [totals, setTotals] = useState(null);
@@ -29,7 +118,6 @@ function Refunds() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [message, setMessage] = useState('');
-    const [forms, setForms] = useState({});
     const [submittingId, setSubmittingId] = useState(null);
 
     const fetchRefunds = useCallback(async () => {
@@ -57,53 +145,32 @@ function Refunds() {
         return () => clearTimeout(timer);
     }, [fetchRefunds]);
 
-    const setForm = (invoiceId, patch) =>
-        setForms((current) => ({
-            ...current,
-            [invoiceId]: { ...current[invoiceId], ...patch }
-        }));
-
-    const handleRecord = async (invoice) => {
-        const form = forms[invoice._id] || {};
-        const amount = Number(form.amount);
-        const transactionId = String(form.transactionId || '').trim();
-
-        if (!Number.isSafeInteger(amount) || amount <= 0) {
-            setError('Refund amount must be a positive whole number.');
-            return;
-        }
-        if (amount > invoice.refundDue) {
-            setError(
-                `Refund exceeds the outstanding refundable amount of ${money(invoice.refundDue)}.`
-            );
-            return;
-        }
-        if (!transactionId || transactionId.length > 100) {
-            setError('Transaction ID must contain 1 to 100 characters.');
-            return;
-        }
+    const handleRecord = async (invoice, data) => {
+        const amount = Number(data.amount);
+        const transactionId = String(data.transactionId || '').trim();
 
         setSubmittingId(invoice._id);
         setError('');
         setMessage('');
         try {
-            const data = await recordRefund(invoice._id, {
+            const response = await recordRefund(invoice._id, {
                 amount,
                 transactionId,
-                ...(form.paymentId ? { paymentId: form.paymentId } : {})
+                ...(data.paymentId ? { paymentId: data.paymentId } : {})
             });
             setMessage(
-                data.idempotentReplay
+                response.idempotentReplay
                     ? 'This refund installment was already recorded; no duplicate was created.'
-                    : `Refund of ${money(amount)} recorded. Remaining refund: ${money(data.refund?.refundDue)}.`
+                    : `Refund of ${money(amount)} recorded. Remaining refund: ${money(response.refund?.refundDue)}.`
             );
-            setForm(invoice._id, { amount: '', transactionId: '', paymentId: '' });
             await fetchRefunds();
+            return true;
         } catch (err) {
             setError(
                 err.response?.data?.message ||
                 'Failed to record refund.'
             );
+            return false;
         } finally {
             setSubmittingId(null);
         }
@@ -167,9 +234,6 @@ function Refunds() {
                     <p>No refund entitlements found.</p>
                 ) : (
                     invoices.map((invoice) => {
-                        const form = forms[invoice._id] || {};
-                        const verifiedPayments = (invoice.payments || [])
-                            .filter((payment) => payment.status === 'Verified');
                         return (
                             <section key={invoice._id} className="refunds-card">
                                 <div className="refunds-card-header">
@@ -230,63 +294,11 @@ function Refunds() {
                                 )}
 
                                 {invoice.refundDue > 0 ? (
-                                    <div className="refunds-form">
-                                        <label>
-                                            Amount (max {money(invoice.refundDue)})
-                                            <input
-                                                type="number"
-                                                min="1"
-                                                max={invoice.refundDue}
-                                                step="1"
-                                                value={form.amount || ''}
-                                                onChange={(event) =>
-                                                    setForm(invoice._id, {
-                                                        amount: event.target.value
-                                                    })}
-                                            />
-                                        </label>
-                                        <label>
-                                            Transaction ID
-                                            <input
-                                                type="text"
-                                                maxLength="100"
-                                                value={form.transactionId || ''}
-                                                onChange={(event) =>
-                                                    setForm(invoice._id, {
-                                                        transactionId: event.target.value
-                                                    })}
-                                                placeholder="Distinct transaction ID"
-                                            />
-                                        </label>
-                                        {verifiedPayments.length > 0 && (
-                                            <label>
-                                                Against verified payment (optional)
-                                                <select
-                                                    value={form.paymentId || ''}
-                                                    onChange={(event) =>
-                                                        setForm(invoice._id, {
-                                                            paymentId: event.target.value
-                                                        })}
-                                                >
-                                                    <option value="">Not allocated</option>
-                                                    {verifiedPayments.map((payment) => (
-                                                        <option key={payment._id} value={payment._id}>
-                                                            {payment.reference} · {money(payment.amount)}
-                                                        </option>
-                                                    ))}
-                                                </select>
-                                            </label>
-                                        )}
-                                        <button
-                                            type="button"
-                                            disabled={submittingId === invoice._id}
-                                            onClick={() => handleRecord(invoice)}
-                                        >
-                                            {submittingId === invoice._id
-                                                ? 'Recording…'
-                                                : 'Record installment'}
-                                        </button>
-                                    </div>
+                                    <RefundInstallmentForm
+                                        invoice={invoice}
+                                        submitting={submittingId === invoice._id}
+                                        onRecord={handleRecord}
+                                    />
                                 ) : (
                                     <p className="refunds-settled">
                                         Refund fully settled.

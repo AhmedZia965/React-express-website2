@@ -69,6 +69,13 @@ const venueSchema = z.object({
         )
 });
 
+const cancellationSchema = z.object({
+    reason: z.string()
+        .trim()
+        .min(5, 'Cancellation reason must contain at least 5 characters.')
+        .max(500, 'Cancellation reason cannot exceed 500 characters.')
+});
+
 function AdminDashboard() {
     const { user, logout } = useAuth();
     const navigate = useNavigate();
@@ -82,7 +89,6 @@ function AdminDashboard() {
 
     const [deletingEventId, setDeletingEventId] = useState(null);
     const [cancellingEvent, setCancellingEvent] = useState(null);
-    const [cancellationReason, setCancellationReason] = useState('');
     const [cancelSubmitting, setCancelSubmitting] = useState(false);
     const [eventsMessage, setEventsMessage] = useState('');
 
@@ -136,6 +142,16 @@ function AdminDashboard() {
             name: '',
             capacity: ''
         }
+    });
+
+    const {
+        register: registerCancellation,
+        handleSubmit: handleCancellationSubmit,
+        reset: resetCancellation,
+        formState: { errors: cancellationErrors }
+    } = useForm({
+        resolver: zodResolver(cancellationSchema),
+        defaultValues: { reason: '' }
     });
 
     // Server-provided allocation data drives the capacity preview; the
@@ -212,13 +228,9 @@ function AdminDashboard() {
 
     // Cancel a published event. Cancellation preserves the public
     // record and financial history; it cannot be reopened.
-    const handleCancelEvent = async () => {
-        const reason = cancellationReason.trim();
+    const handleCancelEvent = async (data) => {
+        const reason = data.reason.trim();
         if (!cancellingEvent) return;
-        if (reason.length < 5 || reason.length > 500) {
-            setEventsError('Cancellation reason must contain between 5 and 500 characters.');
-            return;
-        }
         try {
             setCancelSubmitting(true);
             setEventsError('');
@@ -230,7 +242,7 @@ function AdminDashboard() {
                 `Event cancelled. ${cancellation.affectedEntries ?? 0} active entries withdrawn; refunds are now fully refundable.`
             );
             setCancellingEvent(null);
-            setCancellationReason('');
+            resetCancellation({ reason: '' });
             await fetchEvents();
         } catch (error) {
             setEventsError(
@@ -767,7 +779,7 @@ function AdminDashboard() {
                         )}
 
                         {cancellingEvent && (
-                            <div className="admin-cancel-panel">
+                            <form className="admin-cancel-panel" onSubmit={handleCancellationSubmit(handleCancelEvent)}>
                                 <h3>
                                     Cancel “{cancellingEvent.title}” ({cancellingEvent.code})?
                                 </h3>
@@ -792,17 +804,20 @@ function AdminDashboard() {
                                 </label>
                                 <textarea
                                     id="cancellationReason"
-                                    value={cancellationReason}
-                                    onChange={(e) => setCancellationReason(e.target.value)}
                                     maxLength={500}
                                     rows={3}
                                     placeholder="Why is this event being cancelled?"
+                                    {...registerCancellation('reason')}
                                 />
+                                {cancellationErrors.reason && (
+                                    <p className="form-error">
+                                        {cancellationErrors.reason.message}
+                                    </p>
+                                )}
                                 <div className="admin-cancel-actions">
                                     <button
-                                        type="button"
+                                        type="submit"
                                         className="admin-cancel-event-button"
-                                        onClick={handleCancelEvent}
                                         disabled={cancelSubmitting}
                                     >
                                         {cancelSubmitting ? 'Cancelling...' : 'Confirm cancellation'}
@@ -811,14 +826,14 @@ function AdminDashboard() {
                                         type="button"
                                         onClick={() => {
                                             setCancellingEvent(null);
-                                            setCancellationReason('');
+                                            resetCancellation({ reason: '' });
                                         }}
                                         disabled={cancelSubmitting}
                                     >
                                         Keep event
                                     </button>
                                 </div>
-                            </div>
+                            </form>
                         )}
 
                         {eventsLoading ? (
@@ -893,7 +908,7 @@ function AdminDashboard() {
                                                                 className="admin-cancel-event-button"
                                                                 onClick={() => {
                                                                     setCancellingEvent(event);
-                                                                    setCancellationReason('');
+                                                                    resetCancellation({ reason: '' });
                                                                     setEventsMessage('');
                                                                 }}
                                                             >
