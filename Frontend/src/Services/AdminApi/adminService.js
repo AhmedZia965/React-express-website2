@@ -402,3 +402,82 @@ export const ruleAdminAppeal = async (appealId, rulingData) => {
 
     return response.data;
 };
+
+// Get Financial Report (optionally filtered by organizer and/or event,
+// with paginated entries)
+export const getFinancialReport = async (filters = {}) => {
+    const params = new URLSearchParams();
+
+    ['organizerId', 'eventId', 'page', 'limit'].forEach((key) => {
+        const value = filters?.[key];
+
+        if (value !== undefined && value !== null && String(value).trim() !== '') {
+            params.set(key, String(value).trim());
+        }
+    });
+
+    const queryString = params.toString();
+    const response = await axios.get(
+        `${BASE_URL}/admin/reports/financial${queryString ? `?${queryString}` : ''}`,
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};
+
+// Get One Entry's Financial History / Statement, looked up by exactly
+// one of entryId or payment reference
+export const getFinancialHistory = async (filters = {}) => {
+    const params = new URLSearchParams();
+
+    ['entryId', 'reference'].forEach((key) => {
+        const value = filters?.[key];
+
+        if (value !== undefined && value !== null && String(value).trim() !== '') {
+            params.set(key, String(value).trim());
+        }
+    });
+
+    const queryString = params.toString();
+    const response = await axios.get(
+        `${BASE_URL}/admin/reports/history${queryString ? `?${queryString}` : ''}`,
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};
+
+// Get Audit Logs (optionally filtered by event, action, entity type,
+// actor type and festival-time range, paginated)
+export const getAuditLogs = async (filters = {}) => {
+    const params = new URLSearchParams();
+
+    ['eventId', 'action', 'entityType', 'actorType', 'from', 'to', 'page', 'limit']
+        .forEach((key) => {
+            const value = filters?.[key];
+
+            if (value !== undefined && value !== null && String(value).trim() !== '') {
+                params.set(key, String(value).trim());
+            }
+        });
+
+    const queryString = params.toString();
+    const response = await axios.get(
+        `${BASE_URL}/admin/audit${queryString ? `?${queryString}` : ''}`,
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};

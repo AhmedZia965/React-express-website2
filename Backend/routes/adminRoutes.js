@@ -34,6 +34,10 @@ import getAppeals from "../controllers/adminControllers/getAppealsController.js"
 import getAppeal from "../controllers/adminControllers/getAppealController.js";
 import ruleAppeal from "../controllers/adminControllers/ruleAppealController.js";
 
+import getFinancialReport from "../controllers/adminControllers/getFinancialReportController.js";
+import getHistoryReport from "../controllers/adminControllers/getHistoryReportController.js";
+import getAuditLogs from "../controllers/adminControllers/getAuditLogsController.js";
+
 const router = express.Router();
 
 // Router-level protection
@@ -76,5 +80,12 @@ router.put("/festival-clock", advanceFestivalClock);
 router.get("/appeals", getAppeals);
 router.get("/appeals/:appealId", getAppeal);
 router.put("/appeals/:appealId/rule", ruleAppeal);
+
+// Reports and audit trail (Section 11)
+router.get("/reports/financial", getFinancialReport);
+router.get("/reports/history", getHistoryReport);
+router.get("/reports/history/entry/:entryId", getHistoryReport);
+router.get("/reports/history/reference/:reference", getHistoryReport);
+router.get("/audit", getAuditLogs);
 
 export default router;

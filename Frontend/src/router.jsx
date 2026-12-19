@@ -13,6 +13,8 @@ import Users from './Forms/Admin/Users';
 import Payments from './Forms/Admin/Payments';
 import Refunds from './Forms/Admin/Refunds';
 import Appeals from './Forms/Admin/Appeals';
+import Reports from './Forms/Admin/Reports';
+import Audit from './Forms/Admin/Audit';
 
 import OrganizerDashboard from './Forms/Organizer/OrganizerDashboard';
 import ManageEvents from './Forms/Organizer/ManageEvents';
@@ -98,6 +100,14 @@ const router = createBrowserRouter([
             {
                 path: '/admin/appeals',
                 element: <Appeals />,
+            },
+            {
+                path: '/admin/reports',
+                element: <Reports />,
+            },
+            {
+                path: '/admin/audit',
+                element: <Audit />,
             },
         ],
     },

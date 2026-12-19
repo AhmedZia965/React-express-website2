@@ -39,7 +39,9 @@ const auditLogSchema = new mongoose.Schema(
                 "CompetitionResult",
                 "Appeal",
                 "Attendance",
-                "EventCancellation"
+                "EventCancellation",
+                "Venue",
+                "Festival"
             ],
             required: true
         },
@@ -88,6 +90,24 @@ auditLogSchema.index({
 auditLogSchema.index({
     entityType: 1,
     entity: 1,
+    occurredAt: -1
+});
+
+// Section 11 admin audit trail: joint event+action filtering and the
+// action / actor-type catalogues, newest first.
+auditLogSchema.index({
+    event: 1,
+    action: 1,
+    occurredAt: -1
+});
+
+auditLogSchema.index({
+    action: 1,
+    occurredAt: -1
+});
+
+auditLogSchema.index({
+    actorType: 1,
     occurredAt: -1
 });
 

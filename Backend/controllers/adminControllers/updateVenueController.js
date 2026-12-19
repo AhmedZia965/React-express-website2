@@ -4,6 +4,7 @@ import mongoose from "mongoose";
 import Venue from "../../models/Venue.js";
 import Festival from "../../models/Festival.js";
 import Event from "../../models/Event.js";
+import AuditLog from "../../models/AuditLog.js";
 
 const createError = (message, statusCode = 400) => {
     const error = new Error(message);
@@ -114,6 +115,12 @@ const updateVenue = async (req, res) => {
                 );
             }
 
+            const beforeVenue = {
+                code: venue.code,
+                name: venue.name,
+                capacity: venue.capacity
+            };
+
             // Check whether the updated code is already in use.
             if (updatedCode !== undefined) {
                 const existingVenue = await Venue.findOne({
@@ -188,6 +195,44 @@ const updateVenue = async (req, res) => {
             }
 
             await venue.save({ session });
+
+            const afterVenue = {
+                code: venue.code,
+                name: venue.name,
+                capacity: venue.capacity
+            };
+
+            // An identical resubmission changes nothing and is not
+            // audited, so retries never duplicate the record.
+            if (
+                beforeVenue.code !== afterVenue.code ||
+                beforeVenue.name !== afterVenue.name ||
+                beforeVenue.capacity !== afterVenue.capacity
+            ) {
+                const festival = await Festival.findById(
+                    "UNIVERSITY_TECH_FESTIVAL"
+                )
+                    .select("festivalClock")
+                    .session(session);
+
+                await AuditLog.create(
+                    [{
+                        actorType: "User",
+                        actor: req.user._id,
+                        actorLabel: req.user.name,
+                        action: "VenueUpdated",
+                        entityType: "Venue",
+                        entity: venue._id,
+                        event: null,
+                        occurredAt:
+                            festival?.festivalClock || new Date(),
+                        before: beforeVenue,
+                        after: afterVenue,
+                        details: { venueCode: venue.code }
+                    }],
+                    { session }
+                );
+            }
 
             responseVenue = {
                 id: venue._id,

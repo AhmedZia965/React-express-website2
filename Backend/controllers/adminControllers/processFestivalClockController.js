@@ -3,6 +3,7 @@ import Event from "../../models/Event.js";
 import EventRegistration from "../../models/EventRegistration.js";
 import TeamInvitation from "../../models/TeamInvitation.js";
 import Notification from "../../models/Notification.js";
+import AuditLog from "../../models/AuditLog.js";
 import settleWaitingLists from "../../utils/settleWaitingLists.js";
 
 const processFestivalClock = async (oldClock, newClock, session) => {
@@ -28,10 +29,38 @@ const processFestivalClock = async (oldClock, newClock, session) => {
             }).session(session);
 
             for (const invitation of pendingInvitations) {
+                const beforeStatus = invitation.status;
                 invitation.status = "Expired";
                 invitation.expiredAt = eventClosingTime;
 
                 await invitation.save({ session });
+
+                // Clock-driven expiry is a System action, timestamped
+                // at the closing time that caused it. Only pending
+                // invitations are selected, so a repeated clock
+                // advance cannot duplicate this record.
+                await AuditLog.create(
+                    [{
+                        actorType: "System",
+                        actor: null,
+                        actorLabel: "System",
+                        action: "InvitationExpired",
+                        entityType: "TeamInvitation",
+                        entity: invitation._id,
+                        event: event._id,
+                        occurredAt: eventClosingTime,
+                        before: { status: beforeStatus },
+                        after: {
+                            status: invitation.status,
+                            expiredAt: invitation.expiredAt
+                        },
+                        details: {
+                            eventCode: event.code,
+                            teamName: invitation.teamName
+                        }
+                    }],
+                    { session }
+                );
 
                 await Notification.create(
                     [{
@@ -61,6 +90,7 @@ const processFestivalClock = async (oldClock, newClock, session) => {
             }).session(session);
 
             for (const entry of waitingEntries) {
+                const beforeStatus = entry.status;
                 entry.status = "Expired";
                 entry.expiredAt = eventClosingTime;
 
@@ -70,6 +100,33 @@ const processFestivalClock = async (oldClock, newClock, session) => {
                 }
 
                 await entry.save({ session });
+
+                await AuditLog.create(
+                    [{
+                        actorType: "System",
+                        actor: null,
+                        actorLabel: "System",
+                        action: "WaitingListExpired",
+                        entityType: "EventRegistration",
+                        entity: entry._id,
+                        event: event._id,
+                        occurredAt: eventClosingTime,
+                        before: { status: beforeStatus },
+                        after: {
+                            status: entry.status,
+                            expiredAt: entry.expiredAt,
+                            entryType: entry.entryType,
+                            teamName: entry.teamName ?? null,
+                            division: entry.submissionDivision ?? null
+                        },
+                        details: {
+                            eventCode: event.code,
+                            submissionSequence:
+                                entry.submissionSequence ?? null
+                        }
+                    }],
+                    { session }
+                );
 
                 const recipients = entry.entryType === "Team"
                     ? entry.members.map(member => member.participant)

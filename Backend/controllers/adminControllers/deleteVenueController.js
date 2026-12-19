@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import Venue from "../../models/Venue.js";
 import Event from "../../models/Event.js";
 import Festival from "../../models/Festival.js";
+import AuditLog from "../../models/AuditLog.js";
 
 const createError = (message, statusCode = 400) => {
     const error = new Error(message);
@@ -61,7 +62,36 @@ const deleteVenue = async (req, res) => {
                 throw error;
             }
 
+            const beforeVenue = {
+                code: venue.code,
+                name: venue.name,
+                capacity: venue.capacity
+            };
+
             await Venue.deleteOne({ _id: venue._id }, { session });
+
+            const festival = await Festival.findById(
+                "UNIVERSITY_TECH_FESTIVAL"
+            )
+                .select("festivalClock")
+                .session(session);
+
+            await AuditLog.create(
+                [{
+                    actorType: "User",
+                    actor: req.user._id,
+                    actorLabel: req.user.name,
+                    action: "VenueDeleted",
+                    entityType: "Venue",
+                    entity: venue._id,
+                    event: null,
+                    occurredAt: festival?.festivalClock || new Date(),
+                    before: beforeVenue,
+                    after: null,
+                    details: { venueCode: venue.code }
+                }],
+                { session }
+            );
 
             deletedVenue = { id: venue._id, code: venue.code, name: venue.name };
         });

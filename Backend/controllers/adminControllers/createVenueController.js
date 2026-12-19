@@ -1,5 +1,7 @@
 
 import Venue from "../../models/Venue.js";
+import Festival from "../../models/Festival.js";
+import AuditLog from "../../models/AuditLog.js";
 
 const createVenue = async (req, res) => {
     try {
@@ -60,6 +62,30 @@ const createVenue = async (req, res) => {
             name: name.trim(),
             capacity
         });
+
+        // Festival clock when configured; venue creation is allowed
+        // before configuration, so fall back to the current time.
+        const festival = await Festival.findOne()
+            .select("festivalClock")
+            .lean();
+
+        await AuditLog.create([{
+            actorType: "User",
+            actor: req.user._id,
+            actorLabel: req.user.name,
+            action: "VenueCreated",
+            entityType: "Venue",
+            entity: venue._id,
+            event: null,
+            occurredAt: festival?.festivalClock || new Date(),
+            before: null,
+            after: {
+                code: venue.code,
+                name: venue.name,
+                capacity: venue.capacity
+            },
+            details: { venueCode: venue.code }
+        }]);
 
         return res.status(201).json({
             success: true,

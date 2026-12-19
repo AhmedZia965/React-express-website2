@@ -80,7 +80,7 @@ export const composeInvoiceStatement = (
     invoice,
     {
         payments = [],
-        refunds = [],
+        refunds = null,
         entry = null,
         event = null,
         currentUserId = null
@@ -91,7 +91,7 @@ export const composeInvoiceStatement = (
     const formattedPayments = payments.map((payment) =>
         formatPayment(payment, event)
     );
-    const refundInstallments = refunds.map(formatRefund);
+    const refundInstallments = (refunds || []).map(formatRefund);
 
     const verifiedAmount = payments.length > 0
         ? formattedPayments
@@ -102,6 +102,18 @@ export const composeInvoiceStatement = (
     const refundInstallmentsTotal = refundInstallments.reduce(
         (total, refund) => total + Number(refund.amount || 0),
         0
+    );
+    // Installment records are authoritative when supplied: stored
+    // refundPaid/refundDue totals can drift, statements must reconcile.
+    const refundEntitlement = Number(data.refundEntitlement || 0);
+    const refundPaid = refunds === null
+        ? Number(data.refundPaid || 0)
+        : refundInstallmentsTotal;
+    const refundDue = refunds === null
+        ? Number(data.refundDue || 0)
+        : Math.max(0, refundEntitlement - refundPaid);
+    const overRefundedAmount = Math.max(
+        0, refundPaid - refundEntitlement
     );
 
     const balanceDue = Number(data.balanceDue || 0);
@@ -135,12 +147,13 @@ export const composeInvoiceStatement = (
         isVoided,
         voidedAt: data.voidedAt || null,
         voidReason: data.voidReason || null,
-        refundEntitlement: Number(data.refundEntitlement || 0),
+        refundEntitlement,
         refundPercentage: Number(data.refundPercentage || 0),
-        refundPaid: Number(data.refundPaid || 0),
+        refundPaid,
         refundInstallmentsTotal,
-        refundDue: Number(data.refundDue || 0),
-        refundStillDue: Number(data.refundDue || 0),
+        refundDue,
+        refundStillDue: refundDue,
+        overRefundedAmount,
         confirmedAt: data.confirmedAt,
         issuedAt: data.issuedAt,
         paymentAuthorizedUser: data.paymentAuthorizedUser,
@@ -169,7 +182,10 @@ export const enrichInvoice = (invoice, options = {}) => {
         isSettled: statement.isSettled,
         isVoided: statement.isVoided,
         isPaymentAuthorized: statement.isPaymentAuthorized,
+        refundPaid: statement.refundPaid,
+        refundDue: statement.refundDue,
         refundStillDue: statement.refundStillDue,
+        overRefundedAmount: statement.overRefundedAmount,
         statement,
         payments: statement.payments,
         refunds: statement.refunds,

@@ -6,6 +6,7 @@ import Festival from "../../models/Festival.js";
 import EventRegistration from "../../models/EventRegistration.js";
 import TeamInvitation from "../../models/TeamInvitation.js";
 import Notification from "../../models/Notification.js";
+import AuditLog from "../../models/AuditLog.js";
 
 import settleWaitingLists from "../../utils/settleWaitingLists.js";
 import checkParticipantScheduleConflicts from "../../utils/checkParticipantScheduleConflicts.js";
@@ -228,6 +229,39 @@ const submitTeamEntry = async (req, res) => {
                     session
                 );
             }
+
+            // Team submission outcome by the captain. The entry was a
+            // draft above, so a resubmission cannot reach here and
+            // duplicate this record. No roster is stored.
+            await AuditLog.create(
+                [{
+                    actorType: "User",
+                    actor: req.user._id,
+                    actorLabel: req.user.name,
+                    action: team.status === "Confirmed"
+                        ? "EntryConfirmed"
+                        : "EntryWaitingListed",
+                    entityType: "EventRegistration",
+                    entity: team._id,
+                    event: event._id,
+                    occurredAt: submissionTime,
+                    before: { status: "Draft" },
+                    after: {
+                        status: team.status,
+                        entryType: team.entryType,
+                        teamName: team.teamName ?? null,
+                        division: team.submissionDivision,
+                        memberCount: team.members.length,
+                        submittedAt: team.submittedAt,
+                        confirmedAt: team.confirmedAt
+                    },
+                    details: {
+                        eventCode: event.code,
+                        submissionSequence: team.submissionSequence
+                    }
+                }],
+                { session }
+            );
 
             // Find pending invitations belonging to this team
             // and other teams in this same competition that were

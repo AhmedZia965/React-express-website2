@@ -39,7 +39,9 @@ function Navbar() {
           { to: '/admin/users', label: 'Manage Users' },
           { to: '/admin/payments', label: 'Payments' },
           { to: '/admin/refunds', label: 'Refunds' },
-          { to: '/admin/appeals', label: 'Appeals' }
+          { to: '/admin/appeals', label: 'Appeals' },
+          { to: '/admin/reports', label: 'Reports' },
+          { to: '/admin/audit', label: 'Audit' }
         ];
 
       case 'Judge':

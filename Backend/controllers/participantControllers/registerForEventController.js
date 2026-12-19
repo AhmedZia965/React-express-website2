@@ -5,6 +5,7 @@ import Event from "../../models/Event.js";
 import Festival from "../../models/Festival.js";
 import EventRegistration from "../../models/EventRegistration.js";
 import Notification from "../../models/Notification.js";
+import AuditLog from "../../models/AuditLog.js";
 
 import settleWaitingLists from "../../utils/settleWaitingLists.js";
 import checkParticipantScheduleConflicts from "../../utils/checkParticipantScheduleConflicts.js";
@@ -187,6 +188,38 @@ const registerForEvent = async (req, res) => {
             }
 
             const isConfirmed = registration.status === "Confirmed";
+
+            // Direct submission outcome, audited once on creation;
+            // duplicate active registrations were rejected above.
+            await AuditLog.create(
+                [{
+                    actorType: "User",
+                    actor: req.user._id,
+                    actorLabel: req.user.name,
+                    action: isConfirmed
+                        ? "EntryConfirmed"
+                        : "EntryWaitingListed",
+                    entityType: "EventRegistration",
+                    entity: registration._id,
+                    event: event._id,
+                    occurredAt: submissionTime,
+                    before: null,
+                    after: {
+                        status: registration.status,
+                        entryType: registration.entryType,
+                        teamName: registration.teamName ?? null,
+                        division: registration.submissionDivision,
+                        submittedAt: registration.submittedAt,
+                        confirmedAt: registration.confirmedAt
+                    },
+                    details: {
+                        eventCode: event.code,
+                        submissionSequence:
+                            registration.submissionSequence
+                    }
+                }],
+                { session }
+            );
 
             await Notification.create(
                 [{

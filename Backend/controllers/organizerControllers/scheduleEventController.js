@@ -9,6 +9,7 @@ import EventRegistration from "../../models/EventRegistration.js";
 import Notification from "../../models/Notification.js";
 import Attendance from "../../models/Attendance.js";
 import Evaluation from "../../models/Evaluation.js";
+import AuditLog from "../../models/AuditLog.js";
 import settleWaitingLists from "../../utils/settleWaitingLists.js";
 
 const getPKTDate = (date) => {
@@ -635,6 +636,45 @@ const scheduleEvent = async (req, res) => {
                 return;
             }
 
+            // Allocation snapshot for the audit trail: venue, day,
+            // session and judge panel only, never any roster.
+            const allocationSnapshot = ({
+                scheduled,
+                day,
+                venueDoc,
+                start,
+                end,
+                judgeIdsSnapshot,
+                version
+            }) => ({
+                isScheduled: scheduled,
+                festivalDay: day,
+                venueId: venueDoc ? venueDoc._id : null,
+                venueCode: venueDoc ? venueDoc.code : null,
+                venueName: venueDoc ? venueDoc.name : null,
+                sessionStart: start,
+                sessionEnd: end,
+                judgeIds: judgeIdsSnapshot,
+                judgeCount: judgeIdsSnapshot.length,
+                scheduleVersion: version
+            });
+
+            const previousVenue = isRescheduling && event.venue
+                ? await Venue.findById(event.venue).session(session)
+                : null;
+
+            const beforeAllocation = allocationSnapshot({
+                scheduled: isRescheduling,
+                day: isRescheduling ? event.festivalDay : null,
+                venueDoc: previousVenue,
+                start: isRescheduling ? event.sessionStart : null,
+                end: isRescheduling ? event.sessionEnd : null,
+                judgeIdsSnapshot: isRescheduling
+                    ? (event.assignedJudges || []).map(id => id.toString())
+                    : [],
+                version: event.scheduleVersion
+            });
+
             // Preserve the old allocation for notification history.
             const previousSchedule = isRescheduling
                 ? {
@@ -659,6 +699,40 @@ const scheduleEvent = async (req, res) => {
             event.scheduleVersion += 1;
 
             await event.save({ session });
+
+            // First allocation and every genuine move are auditable;
+            // the identical-allocation no-op returned above, so a
+            // retry never duplicates this record.
+            await AuditLog.create(
+                [{
+                    actorType: "User",
+                    actor: req.user._id,
+                    actorLabel: req.user.name,
+                    action: isRescheduling
+                        ? "EventAllocationMoved"
+                        : "EventAllocated",
+                    entityType: "Event",
+                    entity: event._id,
+                    event: event._id,
+                    occurredAt: festival.festivalClock,
+                    before: beforeAllocation,
+                    after: allocationSnapshot({
+                        scheduled: true,
+                        day: event.festivalDay,
+                        venueDoc: venue,
+                        start: event.sessionStart,
+                        end: event.sessionEnd,
+                        judgeIdsSnapshot: selectedJudgeIds,
+                        version: event.scheduleVersion
+                    }),
+                    details: {
+                        eventCode: event.code,
+                        format: event.format,
+                        requiredVenueSeats: requiredSeats
+                    }
+                }],
+                { session }
+            );
 
             // Notify all members of confirmed registrations.
             const notifications = [];

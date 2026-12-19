@@ -1,6 +1,9 @@
 
+import mongoose from "mongoose";
+
 import Event from "../../models/Event.js";
 import Festival from "../../models/Festival.js";
+import AuditLog from "../../models/AuditLog.js";
 
 const getPKTDate = (date) => {
     return new Intl.DateTimeFormat("en-CA", {
@@ -13,6 +16,14 @@ const getPKTDate = (date) => {
 
 const publishEvent = async (req, res) => {
     try {
+        if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+            return res.status(400).json({
+                success: false,
+                code: "INVALID_EVENT_ID",
+                message: "Invalid event ID."
+            });
+        }
+
         const event = await Event.findOne({
             _id: req.params.id,
             organizer: req.user._id
@@ -84,9 +95,26 @@ const publishEvent = async (req, res) => {
             });
         }
 
+        const wasPublished = event.isPublished;
         event.isPublished = true;
 
         await event.save();
+
+        // Already-published requests were rejected above, so this only
+        // records a genuine unpublished -> published transition.
+        await AuditLog.create([{
+            actorType: "User",
+            actor: req.user._id,
+            actorLabel: req.user.name,
+            action: "EventPublished",
+            entityType: "Event",
+            entity: event._id,
+            event: event._id,
+            occurredAt: currentTime,
+            before: { isPublished: wasPublished },
+            after: { isPublished: event.isPublished },
+            details: { eventCode: event.code }
+        }]);
 
         // Festival dates are fixed once events are published against them.
         if (!festival.datesLocked) {

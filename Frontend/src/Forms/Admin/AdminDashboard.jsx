@@ -1251,6 +1251,24 @@ function AdminDashboard() {
                                 </div>
                                 <strong>→</strong>
                             </Link>
+
+                            <Link to="/admin/reports" className="admin-quick-card">
+                                <span>📊</span>
+                                <div>
+                                    <h3>Financial Reports</h3>
+                                    <p>Entries, verified receipts, refunds and statement history by organizer and event.</p>
+                                </div>
+                                <strong>→</strong>
+                            </Link>
+
+                            <Link to="/admin/audit" className="admin-quick-card">
+                                <span>🧾</span>
+                                <div>
+                                    <h3>Audit Log</h3>
+                                    <p>Trace who changed what, including system actions, in festival time.</p>
+                                </div>
+                                <strong>→</strong>
+                            </Link>
                         </div>
                     </section>
 

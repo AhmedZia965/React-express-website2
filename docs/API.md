@@ -775,6 +775,70 @@ version otherwise. Errors: `400 INVALID_CERTIFIED_SCORE`,
 `400 CERTIFIED_SCORE_UNCHANGED`, `409 SUPERSEDED_RANKING` (with
 `currentResultVersion`), `409 ALREADY_RULED`.
 
+## Section 11 — Financial reports and audit history
+
+All endpoints in this section are Admin only. Money is always whole
+rupees and is recomputed from source records: verified receipts count
+`Verified` payments only (pending/rejected/voided are not receipts),
+refunds paid sums refund installments, and refunds outstanding sums
+`max(0, refundEntitlement − installments)` per invoice, so drifted
+stored totals cannot distort a report. Cancelled events and
+withdrawn/expired entries remain in financial scope.
+
+### `GET /api/admin/reports/financial?organizerId=&eventId=&page=&limit=`
+
+Joint organizer + event filtering: either filter, both together, or
+neither. Malformed ids return `400`; a well-formed unknown organizer
+(or a non-organizer user) or event returns `404`. If both exist but
+the event belongs to another organizer, the joint scope is empty with
+zero totals and the filters echoed. Returns `filters`, `summary`
+(zero-filled `entryCountsByStatus`, `totalEntries`,
+`verifiedReceipts`, `refundsPaid`, `refundsOutstanding`,
+`refundEntitlement`, `netCashRetained` = receipts − refunds paid),
+`byEvent` and `byOrganizer` breakdown rows carrying the same metrics,
+a paginated `entries` detail list (names only, no emails), and
+`pagination`. Page/limit apply only to `entries`; totals always
+reconcile over the full filtered scope.
+
+### `GET /api/admin/reports/history?entryId=` or `?reference=`
+
+Exactly one lookup key is required (`400` for neither/both, invalid
+entry id, or an unknown entry/reference `404`). Payment references
+match after trimming and ignoring case, and both keys return the
+identical history: entry, event, organizer, payer and roster names,
+the full statement (original fee, discount, charge, verified amount,
+balance, refund entitlement, installments, refund still due),
+payment/refund history with cancellation context, and the entry's
+sanitized audit trail. An entry that was never confirmed returns
+`200` with `statement: null` and an explanatory `statementMessage`.
+Aliases: `GET /api/admin/reports/history/entry/:entryId` and
+`GET /api/admin/reports/history/reference/:reference`.
+
+### `GET /api/admin/audit?eventId=&action=&entityType=&actorType=&from=&to=&page=&limit=`
+
+Trace allocations, payments, cancellations, rulings and every other
+audited action, filtered jointly by event and action (plus entity
+type, actor type and festival-time range; `YYYY-MM-DD` bounds are
+Pakistan-time calendar days). Rows carry the action, entity, event,
+actor (name/role) or `System` for automated actions such as
+waiting-list promotion and clock expiry, festival time, and
+before/after/details values. Audit payloads are sanitized on the way
+out: scores, appeal grounds, rosters, emails and credentials never
+appear, while allocation, payment, cancellation and ruling values
+are preserved. The response includes an `actions` catalogue with
+counts for building filter dropdowns, plus `pagination`. Audit
+records outlive deleted draft events, so a well-formed event id with
+no matching event still returns its trail.
+
+Audit writes now cover scheduling allocation/moves, event
+publish/unpublish, venue create/update/delete, direct entry
+confirmation/waiting, and festival-clock invitation/waiting expiry
+(as `System`), alongside the existing invoice, payment, refund,
+withdrawal, cancellation, attendance, evaluation-submission (act and
+version only, never scores), results-publication and appeal-ruling
+records. Idempotent retries and no-op resubmissions write no
+duplicate audit records.
+
 ## Regression baseline and intentional behaviour changes
 
 Baseline: original `main` at `49b1d32`. No backend route, frontend route,
@@ -842,3 +906,9 @@ Intentional changes required by the spec:
   notifications; festival dates lock after publication/allocation;
   invalid event ids return `400` instead of `500`. Existing scheduling
   routes, fields and the draft-allocation workflow are preserved.
+- Section 11: financial reports, entry/reference history lookup and
+  audit tracing are additive admin endpoints and pages; statement
+  refund paid/due figures are recomputed from installment records so
+  participant and admin statements reconcile even if stored totals
+  drift; publish/unpublish with an invalid event id returns `400`
+  instead of `500`. Existing routes and response fields are preserved.
