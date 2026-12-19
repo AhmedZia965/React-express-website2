@@ -574,13 +574,19 @@ test("invitation, leave and transfer paths reject a cancelled competition", asyn
     assert.equal((await TeamInvitation.findById(invitation._id)).status, "Pending");
 });
 
-test("duplicate active entries are rejected for workshops and teams", async () => {
+test("duplicate active entries do not duplicate workshops and are rejected for teams", async () => {
     const me = await makeUser("Participant", "B");
     const workshop = await makeEvent();
     assert.equal((await register(workshop, me.token)).status, 201);
+    // An identical registration retry replays the recorded entry instead
+    // of creating a second entry or invoice.
     const again = await register(workshop, me.token);
-    assert.equal(again.status, 400);
-    assert.match(again.data.message, /already/i);
+    assert.equal(again.status, 200, JSON.stringify(again.data));
+    assert.equal(again.data.idempotentReplay, true);
+    assert.equal(await EventRegistration.countDocuments({
+        event: workshop._id, participant: me.user._id
+    }), 1);
+    assert.equal(await Invoice.countDocuments({ event: workshop._id }), 1);
 
     const competition = await makeEvent({ format: "Competition" });
     const created = await call("/api/participant/teams", {

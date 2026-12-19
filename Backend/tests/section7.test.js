@@ -912,8 +912,11 @@ test("inconsistent cancelled state cannot accept/verify payments or edit attenda
     const p2 = await makeUser();
     const event2 = await makeEvent();
     const reg2 = await register(event2, p2);
+    const orphanOwner = await makeUser();
+    const orphanEvent = await makeEvent();
+    const orphanRegistration = await register(orphanEvent, orphanOwner);
     const orphan = await Payment.create({
-        invoice: invoice._id,
+        invoice: orphanRegistration.invoice._id,
         entry: reg2.entry._id,
         event: event2._id,
         participant: p2.user._id,

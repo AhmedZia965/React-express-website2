@@ -1,0 +1,59 @@
+.not-found-page {
+  min-height: 60vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 4rem 1.5rem;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+}
+
+.not-found-label {
+  color: var(--accent-light);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+}
+
+.not-found-page h1 {
+  margin: 1rem 0 0.5rem;
+  font-size: clamp(4rem, 12vw, 7rem);
+  line-height: 1;
+}
+
+.not-found-page p {
+  color: var(--text-secondary);
+  margin: 0 0 2rem;
+}
+
+.not-found-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  justify-content: center;
+}
+
+.not-found-primary,
+.not-found-secondary {
+  border-radius: 999px;
+  padding: 0.8rem 1.4rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.not-found-primary {
+  background: var(--accent-primary);
+  color: #fff;
+}
+
+.not-found-primary:hover {
+  background: var(--accent-hover);
+}
+
+.not-found-secondary {
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  color: var(--text-primary);
+}

@@ -1,6 +1,7 @@
 
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
+import { requireJwtSecret } from "../utils/environment.js";
 
 const optionalAuthMiddleware = async (req, res, next) => {
     try {
@@ -11,7 +12,7 @@ const optionalAuthMiddleware = async (req, res, next) => {
         }
 
         const token = authHeader.split(" ")[1];
-        const decoded = jwt.verify(token, process.env.JWT_SECRET);
+        const decoded = jwt.verify(token, requireJwtSecret());
 
         const user = await User.findById(decoded.id);
 
@@ -26,6 +27,14 @@ const optionalAuthMiddleware = async (req, res, next) => {
         next();
 
     } catch (error) {
+        if (error.code === "SERVER_CONFIGURATION_ERROR") {
+            console.error("Authentication configuration error:", error.message);
+            return res.status(500).json({
+                success: false,
+                code: "SERVER_CONFIGURATION_ERROR",
+                message: "Authentication is not configured correctly."
+            });
+        }
         return res.status(401).json({
             success: false,
             message: "Invalid or expired authentication token."

@@ -99,12 +99,26 @@ const advanceFestivalClock = async (req, res) => {
                 throw error;
             }
 
-            if (newClock <= oldClock) {
+            if (newClock < oldClock) {
                 const error = new Error(
                     "Festival clock can only move forward."
                 );
                 error.statusCode = 400;
                 throw error;
+            }
+
+            if (newClock.getTime() === oldClock.getTime()) {
+                // Identical retry: the recorded clock is already at
+                // the requested time, so no processing repeats.
+                processingResult = {
+                    processedEvents: 0,
+                    expiredInvitations: 0,
+                    expiredEntries: 0,
+                    promotedEntries: 0,
+                    promotedDetails: [],
+                    idempotentReplay: true
+                };
+                return;
             }
 
             // Process every event closing time crossed by this advance.
@@ -121,7 +135,10 @@ const advanceFestivalClock = async (req, res) => {
 
         return res.status(200).json({
             success: true,
-            message: "Festival clock advanced successfully.",
+            message: processingResult?.idempotentReplay
+                ? "Festival clock is already at the requested time."
+                : "Festival clock advanced successfully.",
+            idempotentReplay: Boolean(processingResult?.idempotentReplay),
             festivalClock: newClock,
             processing: processingResult
         });

@@ -44,9 +44,11 @@ const publishEvent = async (req, res) => {
         }
 
         if (event.isPublished) {
-            return res.status(400).json({
-                success: false,
-                message: "Event is already published."
+            return res.status(200).json({
+                success: true,
+                message: "Event is already published.",
+                idempotentReplay: true,
+                event
             });
         }
 

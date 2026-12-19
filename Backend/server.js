@@ -3,6 +3,17 @@ dotenv.config();
 
 import mongoose from "mongoose";
 import { createApp } from "./app.js";
+import { validateEnvironment } from "./utils/environment.js";
+
+const problems = validateEnvironment();
+if (problems.length > 0) {
+    // Names only, never values.
+    console.error(
+        `Server configuration error: ${problems.join("; ")}. ` +
+        "Set the variables in the deployment environment and restart."
+    );
+    process.exit(1);
+}
 
 const app = createApp();
 const PORT = process.env.PORT || 3000;
@@ -17,7 +28,8 @@ mongoose.connect(process.env.MONGODB_URI)
         });
     })
     .catch((error) => {
-        console.error("Error connecting to MongoDB:", error);
+        console.error("Error connecting to MongoDB:", error.message);
+        process.exit(1);
     });
 
 export default app;

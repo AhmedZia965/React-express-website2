@@ -36,9 +36,11 @@ const unpublishEvent = async (req, res) => {
         }
 
         if (!event.isPublished) {
-            return res.status(400).json({
-                success: false,
-                message: "Event is already unpublished."
+            return res.status(200).json({
+                success: true,
+                message: "Event is already unpublished.",
+                idempotentReplay: true,
+                event
             });
         }
 

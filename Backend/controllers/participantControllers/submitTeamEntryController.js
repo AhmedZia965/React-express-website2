@@ -46,8 +46,7 @@ const submitTeamEntry = async (req, res) => {
 
             const team = await EventRegistration.findOne({
                 _id: teamId,
-                entryType: "Team",
-                status: "Draft"
+                entryType: "Team"
             }).session(session);
 
             if (!team) {
@@ -59,6 +58,30 @@ const submitTeamEntry = async (req, res) => {
                 team.captain.toString() !== req.user._id.toString()
             ) {
                 throw new Error("Only the team captain can submit this team.");
+            }
+
+            // Identical retry after a lost response returns the
+            // recorded submission without repeating effects.
+            if (["Waiting", "Confirmed"].includes(team.status)) {
+                const submittedEvent = await Event.findById(team.event)
+                    .select("code")
+                    .session(session);
+                responseData = {
+                    entryId: team._id,
+                    eventCode: submittedEvent?.code ?? null,
+                    teamName: team.teamName,
+                    submissionDivision: team.submissionDivision,
+                    status: team.status,
+                    memberCount: team.members.length,
+                    submittedAt: team.submittedAt,
+                    confirmedAt: team.confirmedAt,
+                    idempotentReplay: true
+                };
+                return;
+            }
+
+            if (team.status !== "Draft") {
+                throw new Error("Draft team not found.");
             }
 
             // Lock the event document against simultaneous capacity changes.
@@ -362,9 +385,12 @@ const submitTeamEntry = async (req, res) => {
 
         return res.status(200).json({
             success: true,
-            message: responseData.status === "Confirmed"
-                ? "Team entry confirmed successfully."
-                : "Team added to the waiting list.",
+            message: responseData.idempotentReplay
+                ? "Your existing team submission was returned."
+                : responseData.status === "Confirmed"
+                    ? "Team entry confirmed successfully."
+                    : "Team added to the waiting list.",
+            idempotentReplay: Boolean(responseData.idempotentReplay),
             entry: responseData
         });
 

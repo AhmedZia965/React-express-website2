@@ -2,6 +2,7 @@ import express from "express";
 
 import authMiddleware from "../middleware/authMiddleware.js";
 import roleMiddleware from "../middleware/roleMiddleware.js";
+import rateLimit from "../middleware/rateLimitMiddleware.js";
 
 import getProfile from "../controllers/participantControllers/getProfileController.js";
 import updateProfile from "../controllers/participantControllers/updateProfileController.js";
@@ -44,7 +45,11 @@ router.get("/registrations/:registrationId/attendance", getMyAttendance);
 
 router.get("/invoices", getMyInvoices);
 router.get("/invoices/:invoiceId", getInvoiceDetails);
-router.post("/invoices/:invoiceId/payments", submitPayment);
+router.post(
+    "/invoices/:invoiceId/payments",
+    rateLimit({ windowMs: 15 * 60 * 1000, max: 30, keyPrefix: "payment-submit" }),
+    submitPayment
+);
 
 router.post("/teams", createTeam);
 router.get("/teams", getMyTeams);
@@ -63,7 +68,11 @@ router.put("/registrations/:registrationId/withdraw", withdrawEntry);
 router.get("/results", getMyResults);
 router.get("/registrations/:registrationId/result", getMyRegistrationResult);
 
-router.post("/registrations/:registrationId/appeal", submitAppeal);
+router.post(
+    "/registrations/:registrationId/appeal",
+    rateLimit({ windowMs: 60 * 60 * 1000, max: 10, keyPrefix: "appeal-submit" }),
+    submitAppeal
+);
 router.get("/appeals", getMyAppeals);
 router.get("/registrations/:registrationId/appeal", getMyRegistrationAppeal);
 

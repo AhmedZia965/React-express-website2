@@ -912,3 +912,170 @@ Intentional changes required by the spec:
   participant and admin statements reconcile even if stored totals
   drift; publish/unpublish with an invalid event id returns `400`
   instead of `500`. Existing routes and response fields are preserved.
+
+## Section 12 — Reliability, security and deployment
+
+### Health and errors
+
+- `GET /` and `GET /api/health` (public) return `success`, `status`,
+  `message`, `commit` (deployment commit id when the platform exposes
+  it, otherwise `null`), `database` (`connected` / `not-connected`)
+  and `timestamp`. No environment values are reported.
+- Unknown routes return JSON `404` with code `NOT_FOUND`. Malformed
+  JSON returns `400 INVALID_JSON`, bodies over 100 KB return
+  `413 PAYLOAD_TOO_LARGE`, disallowed CORS origins return
+  `403 CORS_NOT_ALLOWED`, and unexpected failures return a sanitized
+  `500 INTERNAL_ERROR` with no stack trace or internal message.
+- Auth, payment-submission and appeal-submission endpoints are rate
+  limited per identity/IP and return `429 RATE_LIMITED` with a
+  `Retry-After` header when exceeded. Counting is in-memory and
+  per-instance (see `docs/DEPLOYMENT.md`).
+- Protected routes require `Authorization: Bearer <JWT>`; the server
+  reloads the user record on every request and enforces the role in
+  the route inventory below. Ownership/roster/assignment checks are
+  enforced inside controllers as documented per section.
+
+### Idempotency and stale-version matrix
+
+Identical retries after a lost response return the recorded outcome
+(usually `200` with `idempotentReplay: true`, or the documented
+`alreadyOpened` / `alreadyFinalized` / `unchanged` flags) and never
+repeat financial, allocation, audit or notification effects.
+Reusing an identifier for a different operation is rejected.
+
+| Operation | Identical retry | Different/conflicting reuse | Stale-version guard |
+| --- | --- | --- | --- |
+| Workshop registration | Returns existing Waiting/Confirmed registration | Team entry in same event rejected | Festival/event transaction locks |
+| Team entry submission | Returns existing Waiting/Confirmed submission | Withdrawn/expired team cannot resubmit | Festival/event transaction locks |
+| Event publish / unpublish | Returns current event, no duplicate audit | Cancelled/attendance-open guards still apply | State check under ownership |
+| Scheduling / move | Identical allocation is a no-op, no version bump/notifications | Conflicts return affected records, original intact | `expectedScheduleVersion`, `409` + `currentSchedule` |
+| Venue create | Same code/name/capacity returns existing venue | Same code, different details `409 VENUE_CODE_TAKEN` | Unique code index |
+| Venue update | Identical update is unaudited no-change | Capacity below allocations `409` with affected events | Festival schedule lock |
+| Venue delete | Repeat delete `404` (resource gone, no repeat effect) | Allocated venue `409` | Festival schedule lock |
+| Festival clock advance | Same target time replays with zero processing | Moving backwards `400` | Festival transaction lock |
+| Payment submission | Same invoice/reference/amount replays recorded payment | Reference reuse `409`; one pending per entry | Invoice/payment unique indexes + lock |
+| Payment verify / reject | Same decision replays recorded outcome | Opposite decision `409` | Payment state + exact balance |
+| Withdrawal (participant/organizer) | Replays recorded withdrawal/refund outcome | Different organizer reason / other withdrawal type `409` | Entry state + transaction lock |
+| Event cancellation | Replays existing cancellation record | Cancelled event cannot reopen through any route | Attendance-open guard + lock |
+| Refund installment | Same transaction ID/invoice/amount replays installment | Same ID for different operation, or colliding with a payment reference, `409 TRANSACTION_ID_REUSED` | Per-invoice cap under lock |
+| Attendance open / save / finalize | `alreadyOpened` / unchanged save / `alreadyFinalized` replay | Conflicting post-final change `409` | `expectedAttendanceVersion`, stale `409` + current attendance |
+| Evaluation draft / submit | Identical draft/submission replays, one version | Locked after publication; assignment fixed after first submission | Evaluation version, stale `409` |
+| Results publication | Replays existing publication version | Missing evaluations / no qualified team `409` with blockers | Immutable versioned records |
+| Appeal submission | Identical appeal replays | Second appeal/criterion for team rejected | Unique event+registration index |
+| Appeal ruling | Identical ruling replays, one republication | Different ruling `409`; superseded ranking `409 SUPERSEDED_RANKING` | `expectedResultVersion` fresh-review check |
+
+Simultaneous operations are serialized with MongoDB transactions and
+festival/event locks where capacity, allowance, balances, refunds,
+allocations or rankings are at stake; unique indexes backstop venue
+codes, invoice-per-entry, payment references, one pending payment,
+refund transaction IDs, notification keys, result versions and
+one-appeal-per-team.
+
+### Complete route inventory
+
+Every mounted operation, with the role enforced by the router.
+Request/response details for festival operations are documented in
+the sections above; auth, profile, team/invitation, organizer event
+CRUD and admin user/festival operations follow the same JSON
+conventions (`success`, `message`, resource fields, stable `code`
+values on newer errors).
+
+| Method | Path | Role |
+| --- | --- | --- |
+| GET | `/` | Public |
+| GET | `/api/health` | Public |
+| POST | `/api/auth/register` | Public |
+| POST | `/api/auth/login` | Public |
+| POST | `/api/organizer/events` | Organizer |
+| GET | `/api/organizer/events` | Organizer |
+| PUT | `/api/organizer/events/:id` | Organizer |
+| PUT | `/api/organizer/events/:id/publish` | Organizer |
+| PUT | `/api/organizer/events/:id/unpublish` | Organizer |
+| GET | `/api/organizer/events/scheduling-options` | Organizer |
+| PUT | `/api/organizer/events/:id/schedule` | Organizer |
+| GET | `/api/organizer/events/:id/schedule` | Organizer |
+| POST | `/api/organizer/events/:id/attendance/open` | Organizer |
+| GET | `/api/organizer/events/:id/attendance` | Organizer |
+| PUT | `/api/organizer/events/:id/attendance` | Organizer |
+| PUT | `/api/organizer/events/:id/attendance/finalize` | Organizer |
+| GET | `/api/organizer/events/:id/evaluation-progress` | Organizer |
+| POST | `/api/organizer/events/:id/results/publish` | Organizer |
+| GET | `/api/organizer/events/:id/results` | Organizer |
+| GET | `/api/organizer/events/:id/entries` | Organizer |
+| GET | `/api/organizer/events/:id/waiting-list` | Organizer |
+| PUT | `/api/organizer/events/:id/entries/:registrationId/withdraw` | Organizer |
+| GET | `/api/festival/config` | Admin |
+| PUT | `/api/festival/config` | Admin |
+| GET | `/api/festival/clock` | Admin |
+| PUT | `/api/festival/clock/advance` | Admin |
+| GET | `/api/admin/dashboard` | Admin |
+| GET | `/api/admin/events` | Admin |
+| DELETE | `/api/admin/events/:id` | Admin |
+| POST | `/api/admin/events/:id/cancel` | Admin |
+| POST | `/api/admin/venues` | Admin |
+| GET | `/api/admin/venues` | Admin |
+| PUT | `/api/admin/venues/:id` | Admin |
+| DELETE | `/api/admin/venues/:id` | Admin |
+| POST | `/api/admin/users` | Admin |
+| GET | `/api/admin/users` | Admin |
+| GET | `/api/admin/users/search` | Admin |
+| GET | `/api/admin/users/filter` | Admin |
+| GET | `/api/admin/payments` | Admin |
+| GET | `/api/admin/payments/pending` | Admin |
+| PUT | `/api/admin/payments/:paymentId/verify` | Admin |
+| PUT | `/api/admin/payments/:paymentId/reject` | Admin |
+| GET | `/api/admin/refunds` | Admin |
+| POST | `/api/admin/invoices/:invoiceId/refunds` | Admin |
+| GET | `/api/admin/festival-clock` | Admin |
+| PUT | `/api/admin/festival-clock` | Admin |
+| GET | `/api/admin/appeals` | Admin |
+| GET | `/api/admin/appeals/:appealId` | Admin |
+| PUT | `/api/admin/appeals/:appealId/rule` | Admin |
+| GET | `/api/admin/reports/financial` | Admin |
+| GET | `/api/admin/reports/history` | Admin |
+| GET | `/api/admin/reports/history/entry/:entryId` | Admin |
+| GET | `/api/admin/reports/history/reference/:reference` | Admin |
+| GET | `/api/admin/audit` | Admin |
+| GET | `/api/events/home` | Public (optional auth on list/details) |
+| GET | `/api/events/venues` | Public (optional auth on list/details) |
+| GET | `/api/events` | Public (optional auth on list/details) |
+| GET | `/api/events/results/competitions` | Public (optional auth on list/details) |
+| GET | `/api/events/:id/results` | Public (optional auth on list/details) |
+| GET | `/api/events/:id/cancellation` | Public (optional auth on list/details) |
+| GET | `/api/events/:id` | Public (optional auth on list/details) |
+| GET | `/api/participant/profile` | Participant |
+| PUT | `/api/participant/profile` | Participant |
+| POST | `/api/participant/registrations` | Participant |
+| GET | `/api/participant/registrations` | Participant |
+| GET | `/api/participant/attendance` | Participant |
+| GET | `/api/participant/registrations/:registrationId/attendance` | Participant |
+| GET | `/api/participant/invoices` | Participant |
+| GET | `/api/participant/invoices/:invoiceId` | Participant |
+| POST | `/api/participant/invoices/:invoiceId/payments` | Participant |
+| POST | `/api/participant/teams` | Participant |
+| GET | `/api/participant/teams` | Participant |
+| POST | `/api/participant/teams/:teamId/invitations` | Participant |
+| POST | `/api/participant/teams/:teamId/submit` | Participant |
+| POST | `/api/participant/teams/:teamId/leave` | Participant |
+| PUT | `/api/participant/teams/:teamId/transfer-captain` | Participant |
+| GET | `/api/participant/invitations` | Participant |
+| PUT | `/api/participant/invitations/:invitationId/respond` | Participant |
+| PUT | `/api/participant/invitations/:invitationId/revoke` | Participant |
+| PUT | `/api/participant/registrations/:registrationId/withdraw` | Participant |
+| GET | `/api/participant/results` | Participant |
+| GET | `/api/participant/registrations/:registrationId/result` | Participant |
+| POST | `/api/participant/registrations/:registrationId/appeal` | Participant |
+| GET | `/api/participant/appeals` | Participant |
+| GET | `/api/participant/registrations/:registrationId/appeal` | Participant |
+| GET | `/api/participant/notifications` | Participant |
+| PUT | `/api/participant/notifications/:notificationId/read` | Participant |
+| GET | `/api/public/festival` | Public |
+| GET | `/api/judge/profile` | Judge |
+| GET | `/api/judge/competitions` | Judge |
+| GET | `/api/judge/competitions/:eventId` | Judge |
+| GET | `/api/judge/competitions/:eventId/teams/:registrationId/evaluation` | Judge |
+| PUT | `/api/judge/competitions/:eventId/teams/:registrationId/draft` | Judge |
+| POST | `/api/judge/competitions/:eventId/teams/:registrationId/submit` | Judge |
+
+Deployment, environment variables, assessment-account seeding and the
+private submission checklist live in `docs/DEPLOYMENT.md`.

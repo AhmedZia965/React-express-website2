@@ -25,6 +25,13 @@ const userSchema = new mongoose.Schema(
             select: false
         },
 
+        // Dedicated assessment accounts are marked so they can be
+        // identified, rotated or removed after assessment.
+        isAssessmentAccount: {
+            type: Boolean,
+            default: false
+        },
+
         role: {
             type: String,
             enum: ["Admin", "Organizer", "Participant", "Judge"],

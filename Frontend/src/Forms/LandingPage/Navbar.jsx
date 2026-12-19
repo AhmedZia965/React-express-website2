@@ -1,6 +1,6 @@
 
 import { useState } from 'react';
-import { NavLink, Link } from 'react-router-dom';
+import { NavLink, Link, useNavigate } from 'react-router-dom';
 import { useTheme } from '../../Context/ThemeContext';
 import { useAuth } from '../../Context/AuthContext';
 import './LandingPageComponents.css';
@@ -8,7 +8,8 @@ import './LandingPageComponents.css';
 function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
   const { isDark, toggleTheme } = useTheme();
-  const { user, isAuthenticated } = useAuth();
+  const { user, isAuthenticated, logout } = useAuth();
+  const navigate = useNavigate();
 
   const closeMenu = () => setMenuOpen(false);
 
@@ -120,7 +121,7 @@ function Navbar() {
               {/* Role-Based Navigation */}
               {isAuthenticated && getRoleLinks().map((item) => (
                 <NavLink
-                  key={item.to}
+                  key={`${item.to}-${item.label}`}
                   to={item.to}
                   end
                   onClick={closeMenu}
@@ -150,9 +151,22 @@ function Navbar() {
               </button>
 
               {isAuthenticated ? (
-                <span className="navbar-user">
-                  {user?.name}
-                </span>
+                <>
+                  <span className="navbar-user">
+                    {user?.name}
+                  </span>
+                  <button
+                    type="button"
+                    className="nav-login"
+                    onClick={() => {
+                      logout();
+                      closeMenu();
+                      navigate('/login', { replace: true });
+                    }}
+                  >
+                    Sign Out
+                  </button>
+                </>
               ) : (
                 <>
                   <Link

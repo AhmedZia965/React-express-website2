@@ -1,5 +1,5 @@
-
 import jwt from "jsonwebtoken";
+import { requireJwtSecret } from "./environment.js";
 
 const generateToken = (user) => {
     return jwt.sign(
@@ -7,7 +7,7 @@ const generateToken = (user) => {
             id: user._id,
             role: user.role
         },
-        process.env.JWT_SECRET,
+        requireJwtSecret(),
         {
             expiresIn: process.env.JWT_EXPIRES_IN || "1d"
         }

@@ -70,6 +70,31 @@ const registerForEvent = async (req, res) => {
                 );
             }
 
+            // Identical retry after a lost response: return the
+            // recorded registration, even if the window has since
+            // closed, without repeating invoice/notification/audit.
+            const priorRegistration = await EventRegistration.findOne({
+                event: event._id,
+                participant: req.user._id,
+                entryType: "Individual",
+                status: { $in: ["Waiting", "Confirmed"] }
+            }).session(session);
+
+            if (priorRegistration) {
+                responseData = {
+                    registrationId: priorRegistration._id,
+                    eventCode: event.code,
+                    eventTitle: event.title,
+                    entryType: priorRegistration.entryType,
+                    submissionDivision: priorRegistration.submissionDivision,
+                    status: priorRegistration.status,
+                    submittedAt: priorRegistration.submittedAt,
+                    confirmedAt: priorRegistration.confirmedAt,
+                    idempotentReplay: true
+                };
+                return;
+            }
+
             const festival = await Festival.findOne().session(session);
 
             if (!festival) {
@@ -256,11 +281,14 @@ const registerForEvent = async (req, res) => {
             };
         });
 
-        return res.status(201).json({
+        return res.status(responseData.idempotentReplay ? 200 : 201).json({
             success: true,
-            message: responseData.status === "Confirmed"
-                ? "Successfully registered for the workshop."
-                : "The workshop is full. You have been added to the waiting list.",
+            message: responseData.idempotentReplay
+                ? "Your existing registration was returned."
+                : responseData.status === "Confirmed"
+                    ? "Successfully registered for the workshop."
+                    : "The workshop is full. You have been added to the waiting list.",
+            idempotentReplay: Boolean(responseData.idempotentReplay),
             registration: responseData
         });
 

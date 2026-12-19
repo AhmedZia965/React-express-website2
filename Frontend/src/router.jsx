@@ -5,6 +5,7 @@ import Home from './Forms/Pages/Home';
 import Events from './Forms/Pages/Events';
 import EventDetails from './Forms/Pages/EventDetails';
 import Results from './Forms/Pages/Results';
+import NotFound from './Forms/Pages/NotFound';
 import Login from './Forms/Pages/Login';
 import Register from './Forms/Pages/Register';
 
@@ -236,6 +237,12 @@ const router = createBrowserRouter([
                 element: <JudgeCompetition />,
             },
         ],
+    },
+
+    // Unknown paths land on a festival page instead of a blank screen.
+    {
+        path: '*',
+        element: <NotFound />,
     },
 
 ]);

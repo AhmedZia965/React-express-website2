@@ -51,8 +51,22 @@ const createVenue = async (req, res) => {
         });
 
         if (existingVenue) {
+            // Identical retry after a lost response returns the
+            // recorded venue instead of creating a duplicate/audit.
+            if (
+                existingVenue.name === name.trim() &&
+                existingVenue.capacity === capacity
+            ) {
+                return res.status(200).json({
+                    success: true,
+                    message: "Venue already exists with these details.",
+                    idempotentReplay: true,
+                    venue: existingVenue
+                });
+            }
             return res.status(409).json({
                 success: false,
+                code: "VENUE_CODE_TAKEN",
                 message: "A venue with this code already exists."
             });
         }
