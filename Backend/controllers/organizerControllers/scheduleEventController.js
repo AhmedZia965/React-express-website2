@@ -8,6 +8,7 @@ import User from "../../models/User.js";
 import EventRegistration from "../../models/EventRegistration.js";
 import Notification from "../../models/Notification.js";
 import Attendance from "../../models/Attendance.js";
+import Evaluation from "../../models/Evaluation.js";
 import settleWaitingLists from "../../utils/settleWaitingLists.js";
 
 const getPKTDate = (date) => {
@@ -211,6 +212,35 @@ const scheduleEvent = async (req, res) => {
                 );
                 error.currentSchedule = currentScheduleSummary(event);
                 throw error;
+            }
+
+            // Judge assignments become fixed when the first evaluation
+            // is submitted; the panel cannot be swapped afterwards.
+            const submittedEvaluation = await Evaluation.findOne({
+                event: event._id,
+                submittedScores: { $ne: null }
+            }).session(session);
+
+            if (submittedEvaluation) {
+                const currentJudgeIds = (event.assignedJudges || [])
+                    .map((judge) => judge.toString())
+                    .sort();
+                const requestedJudgeIds = [...judgeIds].sort();
+                if (
+                    currentJudgeIds.length !== requestedJudgeIds.length ||
+                    currentJudgeIds.some(
+                        (judgeId, index) =>
+                            judgeId !== requestedJudgeIds[index]
+                    )
+                ) {
+                    const error = createError(
+                        "Judge assignments are fixed because an evaluation has already been submitted for this competition.",
+                        409
+                    );
+                    error.currentSchedule =
+                        currentScheduleSummary(event);
+                    throw error;
+                }
             }
 
             // Opening attendance fixes the venue, session and roster:

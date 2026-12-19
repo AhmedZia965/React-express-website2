@@ -8,6 +8,7 @@ import Footer from '../LandingPage/Footer';
 import {
     getSchedulingOptions,
     getEventSchedule,
+    getEvaluationProgress,
     scheduleEvent
 } from '../../Services/OrganizerApi/organizerService';
 
@@ -48,6 +49,7 @@ function ScheduleEvent() {
     const [message, setMessage] = useState('');
     const [messageType, setMessageType] = useState('');
     const [conflicts, setConflicts] = useState([]);
+    const [evaluationProgress, setEvaluationProgress] = useState(null);
 
     const fetchSchedulingData = useCallback(async ({ silent = false } = {}) => {
         try {
@@ -70,6 +72,18 @@ function ScheduleEvent() {
             }
 
             const currentSchedule = scheduleResponse.schedule;
+
+            if (currentSchedule.format === 'Competition') {
+                try {
+                    const progressResponse =
+                        await getEvaluationProgress(eventId);
+                    setEvaluationProgress(progressResponse.progress || null);
+                } catch {
+                    setEvaluationProgress(null);
+                }
+            } else {
+                setEvaluationProgress(null);
+            }
 
             setVenues(optionsResponse.venues || []);
             setJudges(optionsResponse.judges || []);
@@ -396,6 +410,24 @@ function ScheduleEvent() {
                             {schedule.canSchedule === false && (
                                 <p className="schedule-hint">
                                     {schedule.cannotScheduleReason}
+                                </p>
+                            )}
+
+                            {evaluationProgress && (
+                                <p>
+                                    <strong>Evaluation progress:</strong>{' '}
+                                    {evaluationProgress.submittedSubmissions}
+                                    {' '}of{' '}
+                                    {evaluationProgress.expectedSubmissions}
+                                    {' '}judge submissions received
+                                    {evaluationProgress.assignmentsFixed
+                                        ? ' · judge assignments are fixed'
+                                        : ''}
+                                    {evaluationProgress.readyForPublication
+                                        ? ' · ready for results publication'
+                                        : ''}
+                                    . Individual scores stay private to
+                                    their judges until publication.
                                 </p>
                             )}
                         </div>

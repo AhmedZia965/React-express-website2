@@ -8,6 +8,7 @@ import adminRoutes from "./routes/adminRoutes.js";
 import publicEventRoutes from "./routes/publicEventRoutes.js";
 import participantRoutes from "./routes/participantRoutes.js";
 import publicFestivalRoutes from "./routes/publicFestivalRoutes.js";
+import judgeRoutes from "./routes/judgeRoutes.js";
 
 const DEFAULT_ORIGINS = [
     "https://websitesecond.vercel.app",
@@ -52,6 +53,7 @@ export const createApp = () => {
     app.use("/api/events", publicEventRoutes);
     app.use("/api/participant", participantRoutes);
     app.use("/api/public/festival", publicFestivalRoutes);
+    app.use("/api/judge", judgeRoutes);
 
     app.get("/", (req, res) => {
         res.status(200).json({

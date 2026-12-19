@@ -21,3 +21,83 @@ export const getJudgeProfile = async () => {
 
     return response.data;
 };
+
+// Get Assigned Competitions
+export const getAssignedCompetitions = async () => {
+    const response = await axios.get(
+        `${BASE_URL}/judge/competitions`,
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};
+
+// Get Assigned Competition Details
+export const getJudgeCompetition = async (eventId) => {
+    const response = await axios.get(
+        `${BASE_URL}/judge/competitions/${eventId}`,
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};
+
+// Get Own Evaluation History For A Team
+export const getEvaluationHistory = async (eventId, registrationId) => {
+    const response = await axios.get(
+        `${BASE_URL}/judge/competitions/${eventId}/teams/${registrationId}/evaluation`,
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};
+
+// Save Private Evaluation Draft
+export const saveEvaluationDraft = async (
+    eventId,
+    registrationId,
+    draftData
+) => {
+    const response = await axios.put(
+        `${BASE_URL}/judge/competitions/${eventId}/teams/${registrationId}/draft`,
+        draftData,
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};
+
+// Submit Or Revise Evaluation
+export const submitEvaluation = async (
+    eventId,
+    registrationId,
+    evaluationData
+) => {
+    const response = await axios.post(
+        `${BASE_URL}/judge/competitions/${eventId}/teams/${registrationId}/submit`,
+        evaluationData,
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};

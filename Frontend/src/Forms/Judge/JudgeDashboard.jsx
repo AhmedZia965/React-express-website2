@@ -1,11 +1,15 @@
 
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../Context/AuthContext';
-import { getJudgeProfile } from '../../Services/JudgeApi/judgeService';
+import {
+    getAssignedCompetitions,
+    getJudgeProfile
+} from '../../Services/JudgeApi/judgeService';
 import Navbar from '../LandingPage/Navbar';
 import Footer from '../LandingPage/Footer';
 import './JudgeDashboard.css';
+import './JudgeCompetition.css';
 
 function JudgeDashboard() {
     const { user, updateUser, logout } = useAuth();
@@ -14,6 +18,8 @@ function JudgeDashboard() {
     const [judge, setJudge] = useState(user);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState('');
+    const [competitions, setCompetitions] = useState([]);
+    const [competitionsError, setCompetitionsError] = useState('');
 
     const handleLogout = () => {
         localStorage.removeItem('token');
@@ -30,6 +36,19 @@ function JudgeDashboard() {
                     setJudge(response.user || response.judge);
 
                     updateUser(response.user || response.judge);
+                }
+
+                try {
+                    const competitionsResponse =
+                        await getAssignedCompetitions();
+                    setCompetitions(
+                        competitionsResponse.competitions || []
+                    );
+                } catch (competitionsLoadError) {
+                    setCompetitionsError(
+                        competitionsLoadError.response?.data?.message ||
+                            'Failed to load assigned competitions.'
+                    );
                 }
             } catch (error) {
                 setError(
@@ -62,7 +81,8 @@ function JudgeDashboard() {
 
                         <p>
                             Welcome to the University Technology Festival.
-                            Your judge account information is displayed below.
+                            Your assigned competitions and account information
+                            are displayed below.
                         </p>
 
                         <button
@@ -132,11 +152,65 @@ function JudgeDashboard() {
                         <span>ℹ️</span>
 
                         <p>
-                            Your judge account has read-only access
-                            to identity information.
+                            You can only see competitions assigned to you.
+                            Drafts and unpublished scores stay private to you.
                         </p>
                     </div>
 
+                </section>
+
+                <section className="judge-information">
+                    <div className="judge-section-heading">
+                        <h2>My Assigned Competitions</h2>
+                        <p>
+                            Open a competition to see its session, eligible
+                            teams and your evaluation progress.
+                        </p>
+                    </div>
+
+                    {competitionsError && (
+                        <p>{competitionsError}</p>
+                    )}
+
+                    {!isLoading && competitions.length === 0 && (
+                        <div className="judge-notice">
+                            <span>ℹ️</span>
+                            <p>
+                                No competitions are assigned to you yet.
+                                Workshops are not competitively scored.
+                            </p>
+                        </div>
+                    )}
+
+                    <div className="judge-competition-list">
+                        {competitions.map((competition) => (
+                            <article
+                                className="judge-competition-card"
+                                key={competition.id}
+                            >
+                                <span className="judge-label">
+                                    {competition.code} · DAY{' '}
+                                    {competition.festivalDay}
+                                </span>
+                                <h3>{competition.title}</h3>
+                                <p>
+                                    {competition.venue?.code} —{' '}
+                                    {competition.venue?.name}
+                                </p>
+                                <p>
+                                    {competition.attendanceFinalized
+                                        ? `Submitted ${competition.progress.submittedCount} of ${competition.progress.eligibleTeamCount} eligible teams (${competition.progress.percentComplete}%).`
+                                        : competition.canEvaluateReason}
+                                </p>
+                                <Link
+                                    className="judge-open-button"
+                                    to={`/judge/competitions/${competition.id}`}
+                                >
+                                    Open competition
+                                </Link>
+                            </article>
+                        ))}
+                    </div>
                 </section>
 
             </main>

@@ -1,0 +1,133 @@
+.judge-back-link {
+    display: inline-block;
+    margin-bottom: 22px;
+    color: var(--accent-light);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.judge-competition-list {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+}
+
+.judge-competition-card,
+.judge-team-card {
+    padding: 26px;
+    border: 1px solid var(--border-color);
+    border-radius: 16px;
+    background: var(--bg-card);
+    color: var(--text-primary);
+}
+
+.judge-competition-card h3,
+.judge-team-card h3 {
+    margin: 0 0 8px;
+    color: var(--text-primary);
+}
+
+.judge-competition-card p,
+.judge-team-card p {
+    color: var(--text-secondary);
+    line-height: 1.6;
+}
+
+.judge-team-card {
+    margin-bottom: 18px;
+}
+
+.judge-team-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 18px;
+}
+
+.judge-status-badge {
+    padding: 6px 12px;
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.judge-score-form {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    margin-top: 20px;
+}
+
+.judge-score-form label {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    color: var(--text-primary);
+    font-weight: 600;
+}
+
+.judge-score-form input {
+    padding: 11px 12px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+}
+
+.judge-score-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    grid-column: 1 / -1;
+}
+
+.judge-score-actions button,
+.judge-open-button {
+    padding: 10px 18px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+}
+
+.judge-score-actions button[type='submit'] {
+    background: var(--accent-primary);
+    color: #ffffff;
+}
+
+.judge-score-actions button:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+}
+
+.judge-form-message {
+    color: var(--accent-light);
+}
+
+.judge-history {
+    margin-top: 18px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border-color);
+}
+
+.judge-history li {
+    color: var(--text-secondary);
+    line-height: 1.7;
+}
+
+@media (max-width: 768px) {
+    .judge-score-form {
+        grid-template-columns: 1fr;
+    }
+
+    .judge-team-heading {
+        flex-direction: column;
+    }
+}

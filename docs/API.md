@@ -539,6 +539,66 @@ endpoints) now have a participant UI at `/participant/notifications`.
 Organizer/judge cancellation notifications are recorded server-side;
 their dedicated inboxes belong to later sections.
 
+## Section 8 — Competition judges and evaluations
+
+Each scheduled competition has exactly three distinct judges selected by
+its organizer during scheduling (workshops have none and are never scored).
+Assignments become fixed when the first evaluation is submitted: scheduling
+requests that would change the panel then return `409`. A judge only ever
+sees competitions they are assigned to, the eligible teams (attendance-final
+qualified teams), excluded teams with their exclusion reason, and their own
+drafts/submissions. Drafts and unpublished submissions are private to their
+author; organizers see submitted counts only, never scores. Scores are whole
+numbers 0–100 for Design, Execution and Impact. Drafts may be partial and
+never replace a submitted score. Submissions require all three scores, are
+preserved as numbered versions with author and festival time, and may be
+revised until results publication locks them (Section 9). Identical retries
+return the recorded outcome (`idempotentReplay: true`) with no duplicate
+version or audit record; audit records contain the act and version only,
+never score values. Stale writes using `expectedEvaluationVersion` return
+`409 STALE_EVALUATION_VERSION` with `currentEvaluation`.
+
+### `GET /api/judge/profile` (Judge only)
+
+The judge's own identity. This route is now wired (the frontend service
+already called it).
+
+### `GET /api/judge/competitions` (Judge only)
+
+Assigned scheduled competitions with day, venue, session, attendance state
+and personal progress (`eligibleTeamCount`, `submittedCount`, `draftCount`,
+`remainingCount`, `percentComplete`).
+
+### `GET /api/judge/competitions/:eventId` (Judge only, assigned)
+
+Session details, `eligibleTeams` (team name, captain name, roster/present/
+required counts, own evaluation state) and `excludedTeams` with
+`exclusionReason`. Unassigned competitions return `403 NOT_ASSIGNED`;
+workshops return `409 WORKSHOP_NOT_SCORED`. No member emails are exposed.
+
+### `PUT /api/judge/competitions/:eventId/teams/:registrationId/draft`
+
+Body `{ scores: { design?, execution?, impact? }, expectedEvaluationVersion? }`.
+Partial private draft; `null` clears a criterion. Requires final attendance
+and an eligible team (`409 ATTENDANCE_NOT_FINAL` / `409 TEAM_NOT_ELIGIBLE`).
+
+### `POST /api/judge/competitions/:eventId/teams/:registrationId/submit`
+
+Body `{ scores: { design, execution, impact }, expectedEvaluationVersion? }`.
+Submits or revises; each version is preserved. Locked evaluations return
+`409 EVALUATION_LOCKED`.
+
+### `GET /api/judge/competitions/:eventId/teams/:registrationId/evaluation`
+
+The judge's own current evaluation plus `history` of submitted versions
+(version, scores, submittedBy, submittedAt).
+
+### `GET /api/organizer/events/:id/evaluation-progress` (Organizer only, owner)
+
+Assigned judges, `assignmentsFixed`, eligible/excluded counts,
+`expectedSubmissions`, `submittedSubmissions`, per-team submitted counts and
+`readyForPublication`. Contains no scores.
+
 ## Regression baseline and intentional behaviour changes
 
 Baseline: original `main` at `49b1d32`. No backend route, frontend route,

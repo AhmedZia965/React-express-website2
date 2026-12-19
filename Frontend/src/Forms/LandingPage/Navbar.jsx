@@ -43,7 +43,8 @@ function Navbar() {
 
       case 'Judge':
         return [
-          { to: '/judge', label: 'Dashboard' }
+          { to: '/judge', label: 'Dashboard' },
+          { to: '/judge', label: 'My Competitions' }
         ];
 
       default:

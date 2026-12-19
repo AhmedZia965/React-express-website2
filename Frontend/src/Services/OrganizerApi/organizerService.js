@@ -259,3 +259,17 @@ export const finalizeEventAttendance = async (
 
     return response.data;
 };
+
+// Get Evaluation Progress (submitted counts only, never scores)
+export const getEvaluationProgress = async (eventId) => {
+    const response = await axios.get(
+        `${BASE_URL}/organizer/events/${eventId}/evaluation-progress`,
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};

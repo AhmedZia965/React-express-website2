@@ -28,6 +28,47 @@ const scoreSchema = new mongoose.Schema(
     { _id: false }
 );
 
+// A private draft may be genuinely partial: any subset of the three
+// criteria, with null meaning "cleared / not scored yet".
+const draftScoreSchema = new mongoose.Schema(
+    {
+        design: {
+            type: Number,
+            min: 0,
+            max: 100,
+            validate: {
+                validator: (value) =>
+                    value === null || Number.isInteger(value),
+                message: "Draft scores must be whole numbers."
+            },
+            default: null
+        },
+        execution: {
+            type: Number,
+            min: 0,
+            max: 100,
+            validate: {
+                validator: (value) =>
+                    value === null || Number.isInteger(value),
+                message: "Draft scores must be whole numbers."
+            },
+            default: null
+        },
+        impact: {
+            type: Number,
+            min: 0,
+            max: 100,
+            validate: {
+                validator: (value) =>
+                    value === null || Number.isInteger(value),
+                message: "Draft scores must be whole numbers."
+            },
+            default: null
+        }
+    },
+    { _id: false }
+);
+
 const submissionVersionSchema = new mongoose.Schema(
     {
         scores: {
@@ -72,7 +113,7 @@ const evaluationSchema = new mongoose.Schema(
 
         // Private working draft. It never replaces a submitted version.
         draftScores: {
-            type: scoreSchema,
+            type: draftScoreSchema,
             default: null
         },
         draftUpdatedAt: {
@@ -94,6 +135,14 @@ const evaluationSchema = new mongoose.Schema(
         submissionHistory: {
             type: [submissionVersionSchema],
             default: []
+        },
+
+        // Monotonic write version for stale-write detection. Submitted
+        // version numbers live on submissionHistory entries.
+        evaluationVersion: {
+            type: Number,
+            default: 0,
+            min: 0
         },
 
         // Prevent further submissions after result publication.

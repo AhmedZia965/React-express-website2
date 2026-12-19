@@ -22,6 +22,7 @@ import openEventAttendance from "../controllers/organizerControllers/openEventAt
 import getEventAttendance from "../controllers/organizerControllers/getEventAttendanceController.js";
 import updateEventAttendance from "../controllers/organizerControllers/updateEventAttendanceController.js";
 import finalizeEventAttendance from "../controllers/organizerControllers/finalizeEventAttendanceController.js";
+import getEvaluationProgress from "../controllers/organizerControllers/getEvaluationProgressController.js";
 
 const router = express.Router();
 
@@ -46,6 +47,9 @@ router.post("/:id/attendance/open", openEventAttendance);
 router.get("/:id/attendance", getEventAttendance);
 router.put("/:id/attendance", updateEventAttendance);
 router.put("/:id/attendance/finalize", finalizeEventAttendance);
+
+// Evaluation readiness (submitted counts only, never scores)
+router.get("/:id/evaluation-progress", getEvaluationProgress);
 
 // Event entry management
 router.get("/:id/entries", getEventEntries);

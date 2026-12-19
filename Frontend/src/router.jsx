@@ -34,6 +34,7 @@ import ParticipantWithdrawEntry from './Forms/Participant/WithdrawEntry';
 import Notifications from './Forms/Participant/Notifications';
 
 import JudgeDashboard from './Forms/Judge/JudgeDashboard';
+import JudgeCompetition from './Forms/Judge/JudgeCompetition';
 
 import ProtectedRoute from './ProtectedRoutes/ProtectedRoute';
 
@@ -202,6 +203,10 @@ const router = createBrowserRouter([
             {
                 path: '/judge',
                 element: <JudgeDashboard />,
+            },
+            {
+                path: '/judge/competitions/:eventId',
+                element: <JudgeCompetition />,
             },
         ],
     },
