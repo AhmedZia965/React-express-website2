@@ -96,6 +96,12 @@ const createInvoiceForConfirmedEntry = async (
         throw new Error("An invoice can only be created for a confirmed entry.");
     }
 
+    if (event.isCancelled) {
+        throw new Error(
+            "A cancelled event cannot issue new invoices."
+        );
+    }
+
     if (!event.openingTime || !event.closingTime) {
         throw new Error("Event registration dates are unavailable.");
     }

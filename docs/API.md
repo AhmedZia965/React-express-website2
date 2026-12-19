@@ -589,7 +589,17 @@ Intentional changes required by the spec:
   records); organizer/judge cancellation notifications and participant
   notifications UI, admin cancel/refund UI and withdrawal refund
   previews/results are additive. Existing routes and response fields
-  are preserved.
+  are preserved. Defense-in-depth: even in legacy/inconsistent state
+  (cancelled event with an unvoided invoice), new payment
+  submission/verification/rejection returns `409 EVENT_CANCELLED`,
+  mismatched payment/invoice/entry records return
+  `409 PAYMENT_RECORD_MISMATCH`, attendance updates on a cancelled
+  event return `409`, and the pending-payment queue lists only
+  actionable submissions (admin payments carry `canReview` /
+  `reviewBlockedReason`). Cancellation also voids pending payments
+  that point at the event even if their invoice reference is
+  mismatched. Recorded outcomes (identical submission retry,
+  verified/rejected replay) still return the original result.
 - Section 3: cancelled events cannot be scheduled/published/unpublished;
   scheduling is frozen once attendance opens; identical schedule
   resubmission is a no-op instead of a version bump plus duplicate

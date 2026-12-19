@@ -864,3 +864,106 @@ test("races: cancel vs withdraw and cancel vs verify leave one consistent outcom
     const invoice3 = await Invoice.findById(reg3.invoice._id);
     assert.ok([720, 800].includes(invoice3.refundEntitlement));
 });
+
+test("inconsistent cancelled state cannot accept/verify payments or edit attendance; orphan pending payment voided on cancel", async () => {
+    await setClock(EARLY);
+    const participant = await makeUser();
+    const event = await makeEvent();
+    const { entry, invoice } = await register(event, participant);
+    const pending = await directPayment(invoice, participant, {
+        status: "Pending", reviewedAt: null, reviewedBy: null
+    });
+    // Simulate legacy/inconsistent state: cancelled event, invoice never
+    // voided, entry still confirmed, payment still pending.
+    await Event.updateOne({ _id: event._id }, {
+        $set: { isCancelled: true, cancelledAt: EARLY }
+    });
+
+    const verify = await call(`/api/admin/payments/${pending._id}/verify`, {
+        method: "PUT", token: admin.token
+    });
+    assert.equal(verify.status, 409);
+    assert.equal(verify.data.code, "EVENT_CANCELLED");
+    const reject = await call(`/api/admin/payments/${pending._id}/reject`, {
+        method: "PUT", token: admin.token,
+        body: { reason: "Should not be reviewable" }
+    });
+    assert.equal(reject.status, 409);
+    assert.equal(reject.data.code, "EVENT_CANCELLED");
+    const submit = await call(
+        `/api/participant/invoices/${invoice._id}/payments`, {
+            method: "POST", token: participant.token,
+            body: { amount: invoice.balanceDue, reference: "S7-CANCELLED-SUBMIT" }
+        });
+    assert.equal(submit.status, 409);
+    assert.equal(submit.data.code, "EVENT_CANCELLED");
+    assert.equal((await Payment.findById(pending._id)).status, "Pending");
+
+    // Non-actionable pending payments are excluded from the review queue.
+    const queue = await call("/api/admin/payments/pending", {
+        token: admin.token
+    });
+    assert.equal(queue.status, 200);
+    assert.ok(!queue.data.payments.some(
+        (payment) => String(payment._id) === String(pending._id)));
+
+    // Orphan pending payment (event matches, invoice belongs elsewhere)
+    // is voided by a real cancellation.
+    const p2 = await makeUser();
+    const event2 = await makeEvent();
+    const reg2 = await register(event2, p2);
+    const orphan = await Payment.create({
+        invoice: invoice._id,
+        entry: reg2.entry._id,
+        event: event2._id,
+        participant: p2.user._id,
+        amount: 100,
+        reference: "S7-ORPHAN-PENDING",
+        normalizedReference: "s7-orphan-pending",
+        status: "Pending",
+        submittedAt: EARLY
+    });
+    const cancelled = await call(`/api/admin/events/${event2._id}/cancel`, {
+        method: "POST", token: admin.token,
+        body: { reason: "Cancelling with orphan payment" }
+    });
+    assert.equal(cancelled.status, 200, JSON.stringify(cancelled.data));
+    const orphanAfter = await Payment.findById(orphan._id);
+    assert.equal(orphanAfter.status, "Voided");
+    assert.equal(orphanAfter.voidReason, "EventCancellation");
+
+    // Attendance update on a (seeded) cancelled event is rejected.
+    const venue = await Venue.create({
+        code: `S7V${++counter}`, name: "Guard Hall", capacity: 200
+    });
+    const p3 = await makeUser();
+    const event3 = await makeEvent({
+        isScheduled: true,
+        festivalDay: 1,
+        venue: venue._id,
+        sessionStart: new Date("2027-01-10T09:00:00+05:00"),
+        sessionEnd: new Date("2027-01-10T10:30:00+05:00")
+    });
+    const reg3 = await register(event3, p3);
+    await setClock(new Date(CLOSING.getTime() + 1000));
+    const opened = await call(
+        `/api/organizer/events/${event3._id}/attendance/open`,
+        { method: "POST", token: organizer.token });
+    assert.equal(opened.status, 201, JSON.stringify(opened.data));
+    await Event.updateOne({ _id: event3._id }, {
+        $set: { isCancelled: true, cancelledAt: EARLY }
+    });
+    const update = await call(
+        `/api/organizer/events/${event3._id}/attendance`, {
+            method: "PUT", token: organizer.token,
+            body: {
+                updates: [{
+                    registrationId: String(reg3.entry._id),
+                    participantId: String(p3.user._id),
+                    status: "Absent"
+                }]
+            }
+        });
+    assert.equal(update.status, 409, JSON.stringify(update.data));
+    await setClock(EARLY);
+});

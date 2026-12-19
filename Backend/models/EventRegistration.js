@@ -138,6 +138,10 @@ const eventRegistrationSchema = new mongoose.Schema(
     { timestamps: true }
 );
 
+eventRegistrationSchema.index({ event: 1, status: 1 });
+eventRegistrationSchema.index({ event: 1, participant: 1 });
+eventRegistrationSchema.index({ "members.participant": 1, status: 1 });
+
 const EventRegistration = mongoose.model(
     "EventRegistration",
     eventRegistrationSchema

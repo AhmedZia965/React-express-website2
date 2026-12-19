@@ -38,7 +38,8 @@ const auditLogSchema = new mongoose.Schema(
                 "Evaluation",
                 "CompetitionResult",
                 "Appeal",
-                "Attendance"
+                "Attendance",
+                "EventCancellation"
             ],
             required: true
         },

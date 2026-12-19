@@ -23,7 +23,12 @@ const getPendingPayments = async (req, res) => {
             .sort({ submittedAt: 1 })
             .lean();
 
-        const formatted = payments.map(formatAdminPayment);
+        // Only actionable submissions belong in the review queue; a
+        // pending payment on a cancelled event / voided invoice (legacy
+        // or inconsistent state) must not be presented for verification.
+        const formatted = payments
+            .map(formatAdminPayment)
+            .filter((payment) => payment.canReview);
 
         return res.status(200).json({
             success: true,

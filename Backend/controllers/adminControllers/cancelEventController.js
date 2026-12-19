@@ -301,11 +301,17 @@ const cancelEvent = async (req, res) => {
 
             const invoiceIds = invoices.map(invoice => invoice._id);
 
-            const payments = invoiceIds.length > 0
-                ? await Payment.find({
-                    invoice: { $in: invoiceIds }
-                }).session(session)
-                : [];
+            // Include payments pointing at this event even if their
+            // invoice reference is mismatched/missing, so no pending
+            // submission survives cancellation.
+            const payments = await Payment.find({
+                $or: [
+                    ...(invoiceIds.length > 0
+                        ? [{ invoice: { $in: invoiceIds } }]
+                        : []),
+                    { event: lockedEvent._id }
+                ]
+            }).session(session);
 
             const refundRecords = invoiceIds.length > 0
                 ? await Refund.find({
@@ -550,6 +556,77 @@ const cancelEvent = async (req, res) => {
                     refundDue: invoice.refundDue,
                     overRefundedAmount
                 });
+            }
+
+            // Void pending payments that point at this event but whose
+            // invoice is not one of this event's invoices (mismatched or
+            // legacy records), so nothing remains awaiting review.
+            const eventInvoiceIds = new Set(
+                invoiceIds.map((id) => id.toString())
+            );
+            for (const payment of payments) {
+                if (payment.status !== "Pending" ||
+                    eventInvoiceIds.has(payment.invoice.toString())) {
+                    continue;
+                }
+                const paymentBefore = {
+                    status: payment.status,
+                    voidedAt: payment.voidedAt,
+                    voidReason: payment.voidReason
+                };
+                payment.status = "Voided";
+                payment.voidedAt = currentTime;
+                payment.voidedBy = req.user._id;
+                payment.voidReason = "EventCancellation";
+                await payment.save({ session });
+                voidedPaymentCount++;
+                await AuditLog.create(
+                    [{
+                        actorType: "User",
+                        actor: req.user._id,
+                        action: "PaymentVoidedByEventCancellation",
+                        entityType: "Payment",
+                        entity: payment._id,
+                        event: lockedEvent._id,
+                        occurredAt: currentTime,
+                        before: paymentBefore,
+                        after: {
+                            status: payment.status,
+                            voidedAt: payment.voidedAt,
+                            voidedBy: payment.voidedBy,
+                            voidReason: payment.voidReason
+                        },
+                        details: {
+                            invoiceId: payment.invoice,
+                            amount: payment.amount,
+                            orphanedInvoiceReference: true
+                        }
+                    }],
+                    { session }
+                );
+                await Notification.create(
+                    [{
+                        recipient: payment.participant,
+                        actor: req.user._id,
+                        event: lockedEvent._id,
+                        entry: payment.entry,
+                        eventCode: lockedEvent.code,
+                        action: "PaymentVoided",
+                        title: "Payment voided",
+                        message:
+                            `Your pending payment of PKR ${payment.amount} for ${lockedEvent.title} was voided because the event was cancelled.`,
+                        details: {
+                            paymentId: payment._id,
+                            invoiceId: payment.invoice,
+                            amount: payment.amount,
+                            reason: "EventCancellation"
+                        },
+                        occurredAt: currentTime,
+                        notificationKey:
+                            `${payment._id}:PaymentVoided:${payment.participant}`
+                    }],
+                    { session, ordered: true }
+                );
             }
 
             // Collect every person affected by the cancellation,

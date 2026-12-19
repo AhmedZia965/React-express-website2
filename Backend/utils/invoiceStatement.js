@@ -183,8 +183,29 @@ export const formatAdminPayment = (payment) => {
     const entry = plain(data.entry) || {};
     const formatted = formatPayment(data, data.event);
 
+    const eventData = plain(data.event) || {};
+    const invoiceVoided = Boolean(
+        invoice.isVoided || invoice.status === "Voided"
+    );
+    const canReview = Boolean(
+        data.status === "Pending" &&
+        !eventData.isCancelled &&
+        !invoiceVoided &&
+        entry.status === "Confirmed"
+    );
+
     return {
         ...formatted,
+        canReview,
+        reviewBlockedReason: canReview
+            ? null
+            : eventData.isCancelled
+                ? "Event cancelled"
+                : invoiceVoided
+                    ? "Invoice voided"
+                    : entry.status !== "Confirmed"
+                        ? "Entry not confirmed"
+                        : "Payment not pending",
         entryStatus: entry.status || null,
         invoiceSummary: invoice._id
             ? {

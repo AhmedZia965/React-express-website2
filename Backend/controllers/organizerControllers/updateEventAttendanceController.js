@@ -127,6 +127,13 @@ const updateEventAttendance = async (req, res) => {
                 );
             }
 
+            if (event.isCancelled) {
+                throw createError(
+                    "This event has been cancelled and its attendance cannot be changed.",
+                    409
+                );
+            }
+
             const attendance = await Attendance.findOne({
                 event: event._id
             }).session(session);

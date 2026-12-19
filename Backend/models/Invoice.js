@@ -60,7 +60,11 @@ const invoiceSchema = new mongoose.Schema(
         originalFee: {
             type: Number,
             required: true,
-            min: 0
+            min: 0,
+            validate: {
+                validator: Number.isSafeInteger,
+                message: "Amounts must be whole rupees."
+            }
         },
 
         discountPercentage: {
@@ -72,25 +76,41 @@ const invoiceSchema = new mongoose.Schema(
         discountAmount: {
             type: Number,
             required: true,
-            min: 0
+            min: 0,
+            validate: {
+                validator: Number.isSafeInteger,
+                message: "Amounts must be whole rupees."
+            }
         },
 
         amountDue: {
             type: Number,
             required: true,
-            min: 0
+            min: 0,
+            validate: {
+                validator: Number.isSafeInteger,
+                message: "Amounts must be whole rupees."
+            }
         },
 
         amountPaid: {
             type: Number,
             default: 0,
-            min: 0
+            min: 0,
+            validate: {
+                validator: Number.isSafeInteger,
+                message: "Amounts must be whole rupees."
+            }
         },
 
         balanceDue: {
             type: Number,
             required: true,
-            min: 0
+            min: 0,
+            validate: {
+                validator: Number.isSafeInteger,
+                message: "Amounts must be whole rupees."
+            }
         },
 
         status: {
@@ -103,21 +123,33 @@ const invoiceSchema = new mongoose.Schema(
         refundEntitlement: {
             type: Number,
             default: 0,
-            min: 0
+            min: 0,
+            validate: {
+                validator: Number.isSafeInteger,
+                message: "Amounts must be whole rupees."
+            }
         },
 
         // Total refund installments already recorded.
         refundPaid: {
             type: Number,
             default: 0,
-            min: 0
+            min: 0,
+            validate: {
+                validator: Number.isSafeInteger,
+                message: "Amounts must be whole rupees."
+            }
         },
 
         // Remaining refundable amount.
         refundDue: {
             type: Number,
             default: 0,
-            min: 0
+            min: 0,
+            validate: {
+                validator: Number.isSafeInteger,
+                message: "Amounts must be whole rupees."
+            }
         },
 
         refundPercentage: {
@@ -138,7 +170,12 @@ const invoiceSchema = new mongoose.Schema(
 
         voidReason: {
             type: String,
-            trim: true,
+            enum: [
+                "VoluntaryWithdrawal",
+                "OrganizerWithdrawal",
+                "EventCancellation",
+                null
+            ],
             default: null
         },
 
@@ -158,6 +195,8 @@ const invoiceSchema = new mongoose.Schema(
 );
 
 invoiceSchema.index({ participants: 1, issuedAt: -1 });
+invoiceSchema.index({ event: 1, status: 1 });
+invoiceSchema.index({ paymentAuthorizedUser: 1, issuedAt: -1 });
 
 const Invoice = mongoose.model("Invoice", invoiceSchema);
 

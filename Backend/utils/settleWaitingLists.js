@@ -29,7 +29,13 @@ const settleWaitingLists = async (festivalClock, session) => {
 
             // Lock this event before checking its vacancies or waiting list.
             const lockedEvent = await Event.findOneAndUpdate(
-                { _id: event._id },
+                {
+                    _id: event._id,
+                    isPublished: true,
+                    isCancelled: false,
+                    openingTime: { $lte: festivalClock },
+                    closingTime: { $gt: festivalClock }
+                },
                 { $inc: { registrationVersion: 1 } },
                 {
                     new: true,

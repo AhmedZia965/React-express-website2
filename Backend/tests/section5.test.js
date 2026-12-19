@@ -784,10 +784,9 @@ test("simultaneous verify and reject produce exactly one decision", async () => 
 test("admin payment history, search and cancellation context", async () => {
     await setClock(new Date("2027-01-02T09:00:00+05:00"));
     const cancelledAt = new Date("2027-01-04T09:00:00+05:00");
-    const event = await makeEvent({
-        isCancelled: true,
-        cancelledAt
-    });
+    // Invoices are issued while the event is live; cancellation is
+    // applied afterwards, matching the real cancellation flow.
+    const event = await makeEvent();
 
     const verifiedUser = await makeUser();
     const verifiedDirect = await directInvoice(event, verifiedUser);
@@ -821,6 +820,11 @@ test("admin payment history, search and cancellation context", async () => {
         voidedBy: admin.user._id,
         voidReason: "EventCancellation"
     });
+
+    await Event.updateOne(
+        { _id: event._id },
+        { $set: { isCancelled: true, cancelledAt } }
+    );
 
     const byReference = await call(
         "/api/admin/payments?reference=cancel-verified",

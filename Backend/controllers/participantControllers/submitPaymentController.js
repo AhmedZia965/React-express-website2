@@ -5,6 +5,7 @@ import Payment from "../../models/Payment.js";
 import Notification from "../../models/Notification.js";
 import Refund from "../../models/Refund.js";
 import {
+    assertInvoicePayable,
     auditPaymentOperation,
     createPaymentError,
     lockFestivalForPayment,
@@ -158,6 +159,8 @@ const submitPayment = async (req, res) => {
                     "INVOICE_VOIDED"
                 );
             }
+
+            await assertInvoicePayable({ invoice, session });
 
             if (invoice.status === "Paid" || invoice.balanceDue <= 0) {
                 throw createPaymentError(

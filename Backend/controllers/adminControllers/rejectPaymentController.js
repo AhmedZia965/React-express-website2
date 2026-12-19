@@ -4,6 +4,7 @@ import Payment from "../../models/Payment.js";
 import Invoice from "../../models/Invoice.js";
 import Notification from "../../models/Notification.js";
 import {
+    assertInvoicePayable,
     auditPaymentOperation,
     createPaymentError,
     lockFestivalForPayment,
@@ -117,6 +118,8 @@ const rejectPayment = async (req, res) => {
                     { payment: paymentSummary(payment, invoice) }
                 );
             }
+
+            await assertInvoicePayable({ invoice, payment, session });
 
             if (invoice.status === "Paid" || invoice.balanceDue <= 0) {
                 throw createPaymentError(

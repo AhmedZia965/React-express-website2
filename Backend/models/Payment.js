@@ -30,7 +30,11 @@ const paymentSchema = new mongoose.Schema(
         amount: {
             type: Number,
             required: true,
-            min: 1
+            min: 1,
+            validate: {
+                validator: Number.isSafeInteger,
+                message: "Payment amount must be a whole number of rupees."
+            }
         },
 
         reference: {
@@ -88,7 +92,12 @@ const paymentSchema = new mongoose.Schema(
 
         voidReason: {
             type: String,
-            trim: true,
+            enum: [
+                "VoluntaryWithdrawal",
+                "OrganizerWithdrawal",
+                "EventCancellation",
+                null
+            ],
             default: null
         }
     },
@@ -113,6 +122,9 @@ paymentSchema.index(
     { normalizedReference: 1 },
     { unique: true }
 );
+
+paymentSchema.index({ event: 1, status: 1 });
+paymentSchema.index({ entry: 1, submittedAt: -1 });
 
 const Payment = mongoose.model("Payment", paymentSchema);
 
