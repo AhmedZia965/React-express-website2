@@ -4,42 +4,60 @@ import axios from 'axios';
 
 import Navbar from '../LandingPage/Navbar';
 import Footer from '../LandingPage/Footer';
+import { API_BASE_URL } from '../../Services/apiConfig';
 
 import './Events.css';
 
 function Events() {
-  const [events, setEvents] = useState([]);
+  const [programme, setProgramme] = useState({
+    days: [],
+    unscheduledEvents: [],
+    cancelledEvents: []
+  });
+  const [venues, setVenues] = useState([]);
+  const [filterNote, setFilterNote] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
 
   const [search, setSearch] = useState('');
   const [format, setFormat] = useState('All');
   const [state, setState] = useState('All');
-  const [sortBy, setSortBy] = useState('default');
   const [festivalDay, setFestivalDay] = useState('All');
   const [venue, setVenue] = useState('All');
-  const [currentPage, setCurrentPage] = useState(1);
+  const [sortBy, setSortBy] = useState('default');
 
-  const eventsPerPage = 6;
-
+  // The server is the authority for filtering and ordering. Day/venue
+  // filters narrow the scheduled programme; unscheduled and cancelled
+  // events come back in their own sections so they never silently vanish.
   useEffect(() => {
     const fetchEvents = async () => {
       try {
         setIsLoading(true);
         setError('');
 
-        const response = await axios.get(
-          'https://react-express-website2.onrender.com/api/events'
-        );
+        const params = {};
+        if (search.trim()) params.q = search.trim();
+        if (format !== 'All') params.format = format;
+        if (state !== 'All') params.state = state;
+        if (festivalDay !== 'All') params.day = festivalDay;
+        if (venue !== 'All') params.venue = venue;
+
+        const response = await axios.get(`${API_BASE_URL}/events`, { params });
 
         if (response.data.success) {
-          setEvents(response.data.events);
+          setProgramme(response.data.programme || {
+            days: [],
+            unscheduledEvents: [],
+            cancelledEvents: []
+          });
+          setVenues(response.data.venues || []);
+          setFilterNote(response.data.filters?.note || '');
         } else {
           setError(response.data.message || 'Failed to retrieve events.');
         }
-      } catch (error) {
+      } catch (fetchError) {
         setError(
-          error.response?.data?.message ||
+          fetchError.response?.data?.message ||
           'Unable to load events. Please try again.'
         );
       } finally {
@@ -47,104 +65,17 @@ function Events() {
       }
     };
 
-    fetchEvents();
-  }, []);
+    const timer = setTimeout(fetchEvents, 250);
+    return () => clearTimeout(timer);
+  }, [search, format, state, festivalDay, venue]);
 
-  const venues = [
-    ...new Map(
-      events
-        .filter((event) => event.isScheduled && event.venue)
-        .map((event) => [
-          event.venue._id,
-          event.venue
-        ])
-    ).values()
-  ];
-
-  // Filter events
-  const filteredEvents = events
-    .filter((event) =>
-      event.title.toLowerCase().includes(search.trim().toLowerCase())
-    )
-    .filter((event) => format === 'All' || event.format === format)
-    .filter((event) => state === 'All' || event.state === state)
-    .filter((event) =>
-      festivalDay === 'All' ||
-      String(event.festivalDay) === festivalDay
-    )
-    .filter((event) =>
-      venue === 'All' ||
-      event.venue?._id === venue
-    );
-
-  // Sort events
-  const sortedEvents = [...filteredEvents].sort((a, b) => {
-    const codeOrder = b.code.localeCompare(a.code);
-
-    if (sortBy === 'fee-low') {
-      return a.fee - b.fee || codeOrder;
-    }
-
-    if (sortBy === 'fee-high') {
-      return b.fee - a.fee || codeOrder;
-    }
-
-    if (sortBy === 'closing') {
-      return (
-        new Date(a.closingTime) - new Date(b.closingTime) ||
-        codeOrder
-      );
-    }
-
-    const stateOrder = {
-      Upcoming: 1,
-      Open: 2,
-      Closed: 3
-    };
-
-    if (stateOrder[a.state] !== stateOrder[b.state]) {
-      return stateOrder[a.state] - stateOrder[b.state];
-    }
-
-    return (
-      new Date(a.closingTime) - new Date(b.closingTime) ||
-      codeOrder
-    );
-  });
-
-  // Separate scheduled and unscheduled events
-  const scheduledEvents = sortedEvents
-    .filter((event) => event.isScheduled)
-    .sort((a, b) => {
-      const dayDifference = a.festivalDay - b.festivalDay;
-
-      if (dayDifference !== 0) {
-        return dayDifference;
-      }
-
-      return (
-        new Date(a.sessionStart) - new Date(b.sessionStart)
-      );
-    });
-
-  const unscheduledEvents = sortedEvents.filter(
-    (event) => !event.isScheduled
+  const scheduledCount = programme.days.reduce(
+    (total, day) => total + day.events.length, 0
   );
-
-  // Pagination
-  const totalPages = Math.ceil(sortedEvents.length / eventsPerPage);
-  const startIndex = (currentPage - 1) * eventsPerPage;
-
-  const displayedEvents = sortedEvents.slice(
-    startIndex,
-    startIndex + eventsPerPage
-  );
-
-  // Reset pagination when filters or sorting change
-  const changeFilter = (setter, value) => {
-    setter(value);
-    setCurrentPage(1);
-  };
+  const totalCount =
+    scheduledCount +
+    programme.unscheduledEvents.length +
+    programme.cancelledEvents.length;
 
   const formatDate = (date) =>
     new Date(date).toLocaleString('en-PK', {
@@ -163,99 +94,114 @@ function Events() {
         })
       : 'Not available';
 
-  const renderEventCard = (event) => (
-    <article className="event-card" key={event._id}>
-      <div className="event-card-top">
-        <span className="event-code">{event.code}</span>
+  // Preserve the previous sort options; they order events within each
+  // programme section, while the default keeps chronological order.
+  const sortEvents = (list) => {
+    if (sortBy === 'default') return list;
+    const sorted = [...list];
+    if (sortBy === 'fee-low') sorted.sort((a, b) => a.fee - b.fee || a.code.localeCompare(b.code));
+    if (sortBy === 'fee-high') sorted.sort((a, b) => b.fee - a.fee || a.code.localeCompare(b.code));
+    if (sortBy === 'closing') sorted.sort((a, b) =>
+      new Date(a.closingTime) - new Date(b.closingTime) || a.code.localeCompare(b.code));
+    return sorted;
+  };
 
-        <span className={`event-state state-${event.state.toLowerCase()}`}>
-          {event.state}
-        </span>
-      </div>
+  const renderEventCard = (event) => {
+    const cancelled = event.isCancelled || event.scheduleStatus === 'Cancelled';
+    return (
+      <article className="event-card" key={event._id}>
+        <div className="event-card-top">
+          <span className="event-code">{event.code}</span>
+          <span className={`event-state state-${event.state.toLowerCase()}`}>
+            {event.state}
+          </span>
+        </div>
 
-      <span className="event-format">{event.format}</span>
+        <span className="event-format">{event.format}</span>
+        <h2>{event.title}</h2>
 
-      <h2>{event.title}</h2>
+        <div className="event-information">
+          <p>
+            <span>Registration Fee</span>
+            <strong>{event.fee === 0 ? 'Free' : `PKR ${event.fee}`}</strong>
+          </p>
 
-      <div className="event-information">
-        <p>
-          <span>Registration Fee</span>
-          <strong>
-            {event.fee === 0 ? 'Free' : `PKR ${event.fee}`}
-          </strong>
-        </p>
-
-        <p>
-          <span>Registration Closes</span>
-          <strong>{formatDate(event.closingTime)}</strong>
-        </p>
-
-        <p>
-          <span>Available Vacancies</span>
-          <strong>{event.vacancies ?? 'Not available'}</strong>
-        </p>
-
-        <p>
-          <span>Schedule</span>
-          <strong>
-            {event.isScheduled ? 'Scheduled' : 'Unscheduled'}
-          </strong>
-        </p>
-
-        {event.isScheduled && (
-          <>
+          {!cancelled && (
             <p>
-              <span>Festival Day</span>
-              <strong>Day {event.festivalDay}</strong>
+              <span>Registration Closes</span>
+              <strong>{formatDate(event.closingTime)}</strong>
             </p>
+          )}
 
+          <p>
+            <span>Remaining Places</span>
+            <strong>
+              {event.remainingPlacesLabel ||
+                `${event.vacancies ?? 'Not available'} ${
+                  event.format === 'Competition' ? 'team places' : 'participant places'
+                } remaining`}
+            </strong>
+          </p>
+
+          <p>
+            <span>Schedule</span>
+            <strong>{event.scheduleStatus}</strong>
+          </p>
+
+          {event.isScheduled && (
+            <>
+              <p>
+                <span>Festival Day</span>
+                <strong>Day {event.festivalDay}</strong>
+              </p>
+              <p>
+                <span>Venue</span>
+                <strong>
+                  {event.venue?.name || 'Not available'}
+                  {event.venue?.code ? ` (${event.venue.code})` : ''}
+                </strong>
+              </p>
+              <p>
+                <span>Session (PKT)</span>
+                <strong>
+                  {formatSessionTime(event.sessionStart)}
+                  {' - '}
+                  {formatSessionTime(event.sessionEnd)}
+                </strong>
+              </p>
+            </>
+          )}
+
+          {cancelled && event.cancellation?.reason && (
             <p>
-              <span>Venue</span>
-              <strong>
-                {event.venue?.name || 'Not available'}
-              </strong>
+              <span>Cancellation Reason</span>
+              <strong>{event.cancellation.reason}</strong>
             </p>
+          )}
+        </div>
 
-            <p>
-              <span>Session</span>
-              <strong>
-                {formatSessionTime(event.sessionStart)}
-                {' - '}
-                {formatSessionTime(event.sessionEnd)}
-              </strong>
-            </p>
-          </>
-        )}
-      </div>
+        <div className="event-card-actions">
+          <Link to={`/events/${event._id}`} className="event-details-btn">
+            View Details →
+          </Link>
+          {!cancelled && event.isRegistrable && (
+            <Link to={`/events/${event._id}`} className="event-register-btn">
+              {event.format === 'Workshop' ? 'Register Now' : 'Join Competition'}
+            </Link>
+          )}
+        </div>
+      </article>
+    );
+  };
 
-      <div className="event-card-actions">
-        <Link
-          to={`/events/${event._id}`}
-          className="event-details-btn"
-        >
-          View Details →
-        </Link>
-
-        <Link
-          to={`/events/${event._id}`}
-          className="event-register-btn"
-        >
-          {event.format === 'Workshop'
-            ? 'Register Now'
-            : 'Join Competition'}
-        </Link>
-      </div>
-    </article>
-  );
-
-  const renderEventGrid = (eventList) => (
+  const renderEventGrid = (eventList, emptyText) => (
     <div className="events-grid">
       {eventList.length > 0 ? (
-        eventList.map(renderEventCard)
+        sortEvents(eventList).map(renderEventCard)
       ) : (
         <div className="events-empty">
           <h3>No Events Available</h3>
-          <p>No events match your selected filters.</p>
+          <p>{emptyText}</p>
         </div>
       )}
     </div>
@@ -279,16 +225,17 @@ function Events() {
           <div className="events-toolbar">
             <input
               type="text"
-              placeholder="Search events by title..."
+              placeholder="Search events by title or code..."
               value={search}
-              onChange={(e) => changeFilter(setSearch, e.target.value)}
+              onChange={(e) => setSearch(e.target.value)}
               className="event-search"
             />
 
             <select
               value={format}
-              onChange={(e) => changeFilter(setFormat, e.target.value)}
+              onChange={(e) => setFormat(e.target.value)}
               className="event-filter"
+              aria-label="Filter by format"
             >
               <option value="All">All Formats</option>
               <option value="Workshop">Workshop</option>
@@ -297,19 +244,22 @@ function Events() {
 
             <select
               value={state}
-              onChange={(e) => changeFilter(setState, e.target.value)}
+              onChange={(e) => setState(e.target.value)}
               className="event-filter"
+              aria-label="Filter by registration state"
             >
               <option value="All">All States</option>
               <option value="Upcoming">Upcoming</option>
               <option value="Open">Open</option>
               <option value="Closed">Closed</option>
+              <option value="Cancelled">Cancelled</option>
             </select>
 
             <select
               value={festivalDay}
-              onChange={(e) => changeFilter(setFestivalDay, e.target.value)}
+              onChange={(e) => setFestivalDay(e.target.value)}
               className="event-filter"
+              aria-label="Filter by festival day"
             >
               <option value="All">All Festival Days</option>
               <option value="1">Day 1</option>
@@ -319,8 +269,9 @@ function Events() {
 
             <select
               value={venue}
-              onChange={(e) => changeFilter(setVenue, e.target.value)}
+              onChange={(e) => setVenue(e.target.value)}
               className="event-filter"
+              aria-label="Filter by venue"
             >
               <option value="All">All Venues</option>
               {venues.map((item) => (
@@ -332,15 +283,18 @@ function Events() {
 
             <select
               value={sortBy}
-              onChange={(e) => changeFilter(setSortBy, e.target.value)}
+              onChange={(e) => setSortBy(e.target.value)}
               className="event-filter"
+              aria-label="Sort events"
             >
-              <option value="default">Default Order</option>
+              <option value="default">Programme Order</option>
               <option value="fee-low">Fee: Low to High</option>
               <option value="fee-high">Fee: High to Low</option>
               <option value="closing">Closing Time</option>
             </select>
           </div>
+
+          {filterNote && <p className="events-filter-note">{filterNote}</p>}
 
           {isLoading ? (
             <div className="events-empty">
@@ -355,55 +309,40 @@ function Events() {
           ) : (
             <>
               <div className="events-count">
-                <strong>{sortedEvents.length}</strong> events found
+                <strong>{totalCount}</strong> events found
+                {' '}({scheduledCount} scheduled,{' '}
+                {programme.unscheduledEvents.length} unscheduled,{' '}
+                {programme.cancelledEvents.length} cancelled)
               </div>
 
               <section className="festival-programme">
                 <div className="section-heading">
                   <h2>Festival Programme</h2>
-                  <p>
-                    Browse scheduled events by festival day and venue.
-                  </p>
+                  <p>Scheduled events by festival day, venue and session time (PKT).</p>
                 </div>
 
-                {[1, 2, 3].map((day) => {
-                  const dayEvents = scheduledEvents.filter(
-                    (event) => event.festivalDay === day
-                  );
-
-                  const venueGroups = new Map();
-
-                  dayEvents.forEach((event) => {
-                    const venueId = event.venue?._id || 'unassigned';
-                    const venueName = event.venue?.name || 'Venue Not Available';
-
-                    if (!venueGroups.has(venueId)) {
-                      venueGroups.set(venueId, {
-                        name: venueName,
-                        events: []
-                      });
-                    }
-
-                    venueGroups.get(venueId).events.push(event);
-                  });
-
-                  return (
-                    <section className="festival-day-section" key={day}>
-                      <h2>Day {day}</h2>
-
-                      {venueGroups.size > 0 ? (
-                        [...venueGroups.entries()].map(([venueId, group]) => (
-                          <div className="festival-venue-section" key={venueId}>
-                            <h3>{group.name}</h3>
-                            {renderEventGrid(group.events)}
-                          </div>
-                        ))
-                      ) : (
-                        renderEventGrid([])
-                      )}
-                    </section>
-                  );
-                })}
+                {programme.days.map((day) => (
+                  <section className="festival-day-section" key={day.day}>
+                    <h2>Day {day.day}</h2>
+                    {day.venues.length > 0 ? (
+                      day.venues.map((group) => (
+                        <div
+                          className="festival-venue-section"
+                          key={group.venue?._id || 'unassigned'}
+                        >
+                          <h3>
+                            {group.venue
+                              ? `${group.venue.name} (${group.venue.code})`
+                              : 'Venue Not Available'}
+                          </h3>
+                          {renderEventGrid(group.events, 'No scheduled events here.')}
+                        </div>
+                      ))
+                    ) : (
+                      renderEventGrid([], 'No scheduled events match your selected filters for this day.')
+                    )}
+                  </section>
+                ))}
               </section>
 
               <section className="unscheduled-events-section">
@@ -411,47 +350,29 @@ function Events() {
                   <h2>Unscheduled Events</h2>
                   <p>
                     These published events do not yet have an allocated
-                    venue or session. Registration follows the normal
-                    registration opening and closing times.
+                    day, venue or session. They remain available for
+                    registration subject to the registration opening and
+                    closing times.
                   </p>
                 </div>
-
-                {renderEventGrid(unscheduledEvents)}
-              </section>
-
-              <section className="all-events-section">
-                <div className="section-heading">
-                  <h2>All Published Events</h2>
-                  <p>
-                    Browse all published events using search, filters
-                    and sorting.
-                  </p>
-                </div>
-
-                {renderEventGrid(displayedEvents)}
-
-                {totalPages > 1 && (
-                  <div className="events-pagination">
-                    <button
-                      disabled={currentPage === 1}
-                      onClick={() => setCurrentPage((prev) => prev - 1)}
-                    >
-                      Previous
-                    </button>
-
-                    <span>
-                      Page {currentPage} of {totalPages}
-                    </span>
-
-                    <button
-                      disabled={currentPage === totalPages}
-                      onClick={() => setCurrentPage((prev) => prev + 1)}
-                    >
-                      Next
-                    </button>
-                  </div>
+                {renderEventGrid(
+                  programme.unscheduledEvents,
+                  'No unscheduled events match your selected filters.'
                 )}
               </section>
+
+              {programme.cancelledEvents.length > 0 && (
+                <section className="cancelled-events-section">
+                  <div className="section-heading">
+                    <h2>Cancelled Events</h2>
+                    <p>
+                      These events were cancelled and are no longer
+                      available for registration.
+                    </p>
+                  </div>
+                  {renderEventGrid(programme.cancelledEvents, 'No cancelled events.')}
+                </section>
+              )}
             </>
           )}
         </section>

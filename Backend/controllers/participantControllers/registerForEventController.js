@@ -55,6 +55,10 @@ const registerForEvent = async (req, res) => {
                 throw new Error("Event not found.");
             }
 
+            if (event.isCancelled) {
+                throw new Error("This event has been cancelled and registration is closed.");
+            }
+
             if (event.format !== "Workshop") {
                 throw new Error(
                     "Individual registration is only available for workshops."

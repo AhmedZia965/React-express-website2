@@ -135,16 +135,16 @@ const updateVenue = async (req, res) => {
                 venue.name = updatedName;
             }
 
-            // Check existing allocations before reducing capacity.
-            if (
-                capacity !== undefined &&
-                capacity < venue.capacity
-            ) {
+            // A capacity change must preserve every existing allocation,
+            // whether it is a reduction or an increase that still falls
+            // short of what an allocation requires.
+            if (capacity !== undefined) {
                 const allocatedEvents = await Event.find({
                     venue: venue._id,
-                    isScheduled: true
+                    isScheduled: true,
+                    isCancelled: { $ne: true }
                 })
-                    .select("_id code title format capacity")
+                    .select("_id code title format capacity festivalDay sessionStart sessionEnd")
                     .session(session);
 
                 const affectedEvents = allocatedEvents
@@ -160,6 +160,11 @@ const updateVenue = async (req, res) => {
                         eventId: event._id,
                         eventCode: event.code,
                         eventTitle: event.title,
+                        format: event.format,
+                        advertisedCapacity: event.capacity,
+                        festivalDay: event.festivalDay,
+                        sessionStart: event.sessionStart,
+                        sessionEnd: event.sessionEnd,
                         requiredSeats:
                             event.format === "Competition"
                                 ? event.capacity * 4
@@ -168,7 +173,7 @@ const updateVenue = async (req, res) => {
 
                 if (affectedEvents.length > 0) {
                     const error = createError(
-                        "Capacity cannot be reduced because existing event allocations would no longer fit.",
+                        "Capacity cannot be set below the seats required by existing event allocations.",
                         409
                     );
 

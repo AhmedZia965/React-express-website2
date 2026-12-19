@@ -16,7 +16,8 @@ const getHome = async (req, res) => {
         const currentTime = festival.festivalClock;
 
         const publishedEvents = await Event.find({
-            isPublished: true
+            isPublished: true,
+            isCancelled: { $ne: true }
         }).select(
             "code title format fee openingTime closingTime"
         );

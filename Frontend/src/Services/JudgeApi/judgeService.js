@@ -1,7 +1,7 @@
 
 import axios from "axios";
 
-const BASE_URL = "https://react-express-website2.onrender.com/api";
+import { API_BASE_URL as BASE_URL } from "../apiConfig.js";
 
 // Get Authentication Token
 const getToken = () => {

@@ -13,6 +13,8 @@ import {
     getMyTeams
 } from '../../Services/ParticipantApi/participantService';
 
+import { API_BASE_URL } from '../../Services/apiConfig';
+
 import './CreateTeam.css';
 
 const teamSchema = z.object({
@@ -54,7 +56,7 @@ function CreateTeam() {
             setMessage('');
 
             const response = await fetch(
-                'https://react-express-website2.onrender.com/api/events'
+                `${API_BASE_URL}/events`
             );
 
             const data = await response.json();
@@ -69,7 +71,9 @@ function CreateTeam() {
                 (data.events || []).filter(
                     event =>
                         event.format === 'Competition' &&
-                        event.state === 'Open'
+                        event.state === 'Open' &&
+                        !event.isCancelled &&
+                        event.isRegistrable !== false
                 )
             );
 

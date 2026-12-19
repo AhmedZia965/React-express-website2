@@ -3,7 +3,7 @@ import Festival from "../../models/Festival.js";
 const getPublicFestival = async (req, res) => {
     try {
         const festival = await Festival.findOne()
-            .select("name startDate endDate");
+            .select("name startDate endDate festivalClock");
 
         if (!festival) {
             return res.status(404).json({
@@ -12,9 +12,21 @@ const getPublicFestival = async (req, res) => {
             });
         }
 
+        const days = [0, 1, 2].map((offset) => {
+            const date = new Date(festival.startDate);
+            date.setUTCDate(date.getUTCDate() + offset);
+            return { day: offset + 1, date };
+        });
+
         return res.status(200).json({
             success: true,
-            festival
+            festival: {
+                name: festival.name,
+                startDate: festival.startDate,
+                endDate: festival.endDate,
+                festivalClock: festival.festivalClock,
+                days
+            }
         });
 
     } catch (error) {

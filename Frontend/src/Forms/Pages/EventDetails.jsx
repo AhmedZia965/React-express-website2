@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom';
 import axios from 'axios';
 
 import { useAuth } from '../../Context/AuthContext';
+import { API_BASE_URL } from '../../Services/apiConfig';
 
 import Navbar from '../LandingPage/Navbar';
 import Footer from '../LandingPage/Footer';
@@ -36,7 +37,7 @@ function EventDetails() {
                     : {};
 
                 const response = await axios.get(
-                    `https://react-express-website2.onrender.com/api/events/${id}`,
+                    `${API_BASE_URL}/events/${id}`,
                     config
                 );
 
@@ -115,9 +116,7 @@ function EventDetails() {
                                     <span>{event.code}</span>
                                     <span>{event.format}</span>
                                     <span>{event.state}</span>
-                                    <span>
-                                        {event.isScheduled ? 'Scheduled' : 'Unscheduled'}
-                                    </span>
+                                    <span>{event.scheduleStatus}</span>
                                 </div>
 
                                 <h1>{event.title}</h1>
@@ -132,12 +131,18 @@ function EventDetails() {
                                     </p>
 
                                     <p>
-                                        <strong>Capacity:</strong> {event.capacity}
+                                        <strong>Capacity:</strong> {event.capacity}{' '}
+                                        {event.capacityUnit ||
+                                            (event.format === 'Competition'
+                                                ? 'team places'
+                                                : 'participant places')}
                                     </p>
 
                                     <p>
-                                        <strong>Available Vacancies:</strong>{' '}
-                                        {event.vacancies ?? 'Not available'}
+                                        <strong>Remaining Places:</strong>{' '}
+                                        {event.remainingPlacesLabel ||
+                                            event.vacancies ||
+                                            'Not available'}
                                     </p>
 
                                     <p>
@@ -200,6 +205,34 @@ function EventDetails() {
                                                 {formatSessionTime(event.sessionEnd)}
                                             </p>
                                         </>
+                                    ) : event.isCancelled ? (
+                                        <div className="event-cancelled-notice">
+                                            <p>
+                                                <strong>This event has been cancelled</strong>{' '}
+                                                and is no longer available for registration.
+                                            </p>
+                                            {event.cancellation?.reason && (
+                                                <p>
+                                                    <strong>Reason:</strong>{' '}
+                                                    {event.cancellation.reason}
+                                                </p>
+                                            )}
+                                            {event.cancellation?.cancelledAt && (
+                                                <p>
+                                                    <strong>Cancelled:</strong>{' '}
+                                                    {new Date(event.cancellation.cancelledAt).toLocaleString('en-PK', {
+                                                        timeZone: 'Asia/Karachi'
+                                                    })}
+                                                </p>
+                                            )}
+                                            {event.cancellation?.previousSchedule?.venueName && (
+                                                <p>
+                                                    <strong>Previously scheduled:</strong>{' '}
+                                                    Day {event.cancellation.previousSchedule.festivalDay},{' '}
+                                                    {event.cancellation.previousSchedule.venueName}
+                                                </p>
+                                            )}
+                                        </div>
                                     ) : (
                                         <p className="event-unscheduled-notice">
                                             This event has not yet been assigned
@@ -216,14 +249,14 @@ function EventDetails() {
 
                             </section>
 
-                            {event.format === 'Workshop' && (
+                            {event.format === 'Workshop' && !event.isCancelled && (
                                 <WorkshopRegistration
                                     event={event}
                                     onRegistrationSuccess={handleRegistrationSuccess}
                                 />
                             )}
 
-                            {event.format === 'Competition' && (
+                            {event.format === 'Competition' && !event.isCancelled && (
                                 <section className="competition-actions">
                                     <h2>Competition Registration</h2>
 

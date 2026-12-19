@@ -1,13 +1,10 @@
 import express from "express";
 
-import authMiddleware from "../middleware/authMiddleware.js";
 import getPublicFestival from "../controllers/publicControllers/getPublicFestivalController.js";
 
 const router = express.Router();
 
-router.use(authMiddleware);
-
-// Festival information accessible to all authenticated roles
+// Festival information is public: visitors browse without logging in.
 router.get("/", getPublicFestival);
 
 export default router;

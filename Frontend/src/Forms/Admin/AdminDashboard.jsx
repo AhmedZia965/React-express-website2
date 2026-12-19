@@ -122,6 +122,7 @@ function AdminDashboard() {
         handleSubmit: handleVenueSubmit,
         reset: resetVenue,
         setValue: setVenueValue,
+        watch: watchVenue,
         formState: { errors: venueFormErrors }
     } = useForm({
         resolver: zodResolver(venueSchema),
@@ -131,6 +132,15 @@ function AdminDashboard() {
             capacity: ''
         }
     });
+
+    // Server-provided allocation data drives the capacity preview; the
+    // server re-checks on save and remains the authority.
+    const editingVenue = venues.find(venue => venue._id === editingVenueId) || null;
+    const proposedCapacity = Number(watchVenue('capacity'));
+    const venueAllocations = editingVenue?.allocations || [];
+    const allocationsAtRisk = Number.isInteger(proposedCapacity) && proposedCapacity > 0
+        ? venueAllocations.filter(allocation => allocation.requiredSeats > proposedCapacity)
+        : [];
 
     const handleLogout = () => {
         localStorage.removeItem('token');
@@ -268,10 +278,15 @@ function AdminDashboard() {
                 await fetchVenues();
             }
         } catch (error) {
-            setVenuesError(
-                error.response?.data?.message ||
-                'Failed to save venue.'
-            );
+            const affected = error.response?.data?.affectedEvents;
+            let message = error.response?.data?.message || 'Failed to save venue.';
+            if (affected?.length) {
+                message += '\nAllocations that would no longer fit: ' +
+                    affected.map(event =>
+                        `${event.eventCode} (${event.requiredSeats} seats required)`
+                    ).join(', ');
+            }
+            setVenuesError(message);
         } finally {
             setVenueSubmitting(false);
         }
@@ -331,7 +346,7 @@ function AdminDashboard() {
                 await fetchVenues();
             }
         } catch (error) {
-            const affectedEvents = error.response?.data?.events;
+            const affectedEvents = error.response?.data?.affectedEvents;
 
             let message =
                 error.response?.data?.message ||
@@ -340,7 +355,7 @@ function AdminDashboard() {
             if (affectedEvents?.length) {
                 message += '\nAffected events: ' +
                     affectedEvents.map(event =>
-                        event.code || event.title || event._id
+                        event.eventCode || event.eventTitle || event.eventId
                     ).join(', ');
             }
 
@@ -878,9 +893,38 @@ function AdminDashboard() {
 
                             <p className="admin-config-hint">
                                 Capacity must be a positive whole number.
-                                Scheduled events must continue to fit within
-                                the venue's capacity.
+                                A workshop needs 1 seat per advertised place;
+                                a competition needs 4 seats per team it can
+                                admit. Capacity cannot be set below the seats
+                                required by existing allocations.
                             </p>
+
+                            {editingVenue && (
+                                <div className="admin-venue-preview">
+                                    <p>
+                                        <strong>Current allocations:</strong>{' '}
+                                        {venueAllocations.length === 0
+                                            ? 'none'
+                                            : venueAllocations.map(allocation =>
+                                                `${allocation.eventCode} (${allocation.format}, ` +
+                                                `${allocation.advertisedCapacity} ${allocation.capacityUnit}, ` +
+                                                `${allocation.requiredSeats} seats required)`
+                                              ).join('; ')}
+                                    </p>
+                                    <p>
+                                        <strong>Minimum capacity:</strong>{' '}
+                                        {editingVenue.minimumCapacity ?? 1} seats
+                                    </p>
+                                    {allocationsAtRisk.length > 0 && (
+                                        <p className="form-error">
+                                            Warning: {proposedCapacity} seats would not fit{' '}
+                                            {allocationsAtRisk.map(allocation =>
+                                                `${allocation.eventCode} (${allocation.requiredSeats} seats required)`
+                                            ).join(', ')}. The server will reject this change.
+                                        </p>
+                                    )}
+                                </div>
+                            )}
 
                             {venuesError && (
                                 <p className="form-error" style={{ whiteSpace: 'pre-line' }}>
@@ -949,6 +993,7 @@ function AdminDashboard() {
                                             <th>Venue Code</th>
                                             <th>Venue Name</th>
                                             <th>Seating Capacity</th>
+                                            <th>Allocations (seats required)</th>
                                             <th>Actions</th>
                                         </tr>
                                     </thead>
@@ -962,7 +1007,25 @@ function AdminDashboard() {
 
                                                 <td>{venue.name}</td>
 
-                                                <td>{venue.capacity} seats</td>
+                                                <td>
+                                                    {venue.capacity} seats
+                                                    <br />
+                                                    <small>
+                                                        Minimum {venue.minimumCapacity ?? 1} seats
+                                                    </small>
+                                                </td>
+
+                                                <td>
+                                                    {(venue.allocations || []).length === 0
+                                                        ? 'None'
+                                                        : venue.allocations.map(allocation => (
+                                                            <div key={allocation.eventId}>
+                                                                {allocation.eventCode} — {allocation.format},{' '}
+                                                                Day {allocation.festivalDay},{' '}
+                                                                {allocation.requiredSeats} seats required
+                                                            </div>
+                                                        ))}
+                                                </td>
 
                                                 <td>
                                                     <div className="admin-venue-actions">

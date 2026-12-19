@@ -64,6 +64,10 @@ const createTeam = async (req, res) => {
                 throw new Error("Competition not found or not published.");
             }
 
+            if (event.isCancelled) {
+                throw new Error("This competition has been cancelled and registration is closed.");
+            }
+
             if (event.format !== "Competition") {
                 throw new Error("Teams can only be created for competitions.");
             }

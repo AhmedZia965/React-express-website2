@@ -1,5 +1,12 @@
 {
+  "name": "backend",
+  "version": "1.0.0",
+  "private": true,
   "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test \"tests/*.test.js\""
+  },
   "dependencies": {
     "axios": "^1.22.0",
     "bcrypt": "^6.0.0",
@@ -8,5 +15,8 @@
     "express": "^5.3.0",
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.13.2"
+  },
+  "devDependencies": {
+    "mongodb-memory-server": "^12.1.0"
   }
 }
