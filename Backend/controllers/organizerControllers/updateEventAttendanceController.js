@@ -4,7 +4,12 @@ import mongoose from "mongoose";
 import Event from "../../models/Event.js";
 import Festival from "../../models/Festival.js";
 import Attendance from "../../models/Attendance.js";
-import Invoice from "../../models/Invoice.js";
+import AuditLog from "../../models/AuditLog.js";
+import {
+    buildAttendanceDto,
+    loadAttendanceSettlement,
+    settlementForInvoice
+} from "../../utils/attendance.js";
 
 const createError = (message, statusCode = 400) => {
     const error = new Error(message);
@@ -15,8 +20,26 @@ const createError = (message, statusCode = 400) => {
 const updateEventAttendance = async (req, res) => {
     const session = await mongoose.startSession();
 
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+        return res.status(400).json({
+            success: false,
+            message: "Invalid event ID."
+        });
+    }
+
     try {
-        const { updates } = req.body;
+        const { updates, expectedAttendanceVersion } = req.body;
+
+        if (
+            expectedAttendanceVersion !== undefined &&
+            (!Number.isInteger(expectedAttendanceVersion) ||
+                expectedAttendanceVersion < 0)
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "expectedAttendanceVersion must be a non-negative whole number."
+            });
+        }
 
         if (
             !Array.isArray(updates) ||
@@ -115,97 +138,163 @@ const updateEventAttendance = async (req, res) => {
                 );
             }
 
-            if (attendance.isFinalized) {
-                throw createError(
-                    "Finalized attendance cannot be changed.",
-                    409
-                );
-            }
-
-            const invoiceIds = attendance.entries.map(
-                entry => entry.invoice
+            const settlementData = await loadAttendanceSettlement(
+                attendance,
+                session
             );
+            const { invoiceById, verifiedByInvoiceId } = settlementData;
 
-            const invoices = await Invoice.find({
-                _id: { $in: invoiceIds }
-            }).session(session);
-
-            const invoiceById = new Map(
-                invoices.map(invoice => [
-                    invoice._id.toString(),
-                    invoice
-                ])
-            );
-
-            for (const update of updates) {
-
+            const resolveUpdate = (update) => {
                 const entry = attendance.entries.find(
                     item =>
                         item.registration.toString() ===
                         update.registrationId
                 );
-
                 if (!entry) {
                     throw createError(
                         "One or more registrations are not part of this attendance record."
                     );
                 }
-
                 const member = entry.members.find(
                     item =>
                         item.participant.toString() ===
                         update.participantId
                 );
-
                 if (!member) {
                     throw createError(
                         "One or more participants are not part of the frozen attendance roster."
                     );
                 }
+                return { entry, member };
+            };
 
+            const resolved = updates.map(update => ({
+                update,
+                ...resolveUpdate(update)
+            }));
+            const changed = resolved.filter(
+                ({ update, member }) => member.status !== update.status
+            );
+
+            if (attendance.isFinalized) {
+                if (changed.length > 0) {
+                    const error = createError(
+                        "Finalized attendance cannot be changed.",
+                        409
+                    );
+                    error.currentAttendance = buildAttendanceDto(
+                        attendance,
+                        event,
+                        settlementData
+                    );
+                    throw error;
+                }
+                // Identical retry after finalization is a safe no-op.
+                const dto = buildAttendanceDto(attendance, event, settlementData);
+                responseData = {
+                    attendanceId: attendance._id,
+                    updatedCount: updates.length,
+                    changedCount: 0,
+                    unchanged: true,
+                    attendanceVersion: attendance.attendanceVersion || 0,
+                    summary: {
+                        totalParticipants: dto.summary.totalParticipants,
+                        present: dto.summary.present,
+                        absent: dto.summary.absent,
+                        pending: dto.summary.pending
+                    },
+                    isFinalized: true,
+                    currentAttendance: dto
+                };
+                return;
+            }
+
+            if (
+                expectedAttendanceVersion !== undefined &&
+                expectedAttendanceVersion !== (attendance.attendanceVersion || 0)
+            ) {
+                const error = createError(
+                    "Attendance was changed by another session. Reload the current attendance before saving.",
+                    409
+                );
+                error.currentAttendance = buildAttendanceDto(
+                    attendance,
+                    event,
+                    settlementData
+                );
+                throw error;
+            }
+
+            const beforeDecisions = changed.map(({ update, member }) => ({
+                registrationId: update.registrationId,
+                participantId: update.participantId,
+                status: member.status
+            }));
+
+            for (const { update, entry, member } of changed) {
                 if (update.status === "Present") {
                     const invoice = invoiceById.get(
                         entry.invoice.toString()
                     );
-
-                    if (
-                        !invoice ||
-                        invoice.status !== "Paid" ||
-                        invoice.balanceDue !== 0
-                    ) {
+                    const settlement = settlementForInvoice(
+                        invoice,
+                        verifiedByInvoiceId.get(entry.invoice.toString()) || 0
+                    );
+                    if (!settlement.isFullySettled) {
                         throw createError(
-                            `${member.name} cannot be marked Present because the entry invoice is not fully paid.`
+                            `${member.name} cannot be marked Present because the entry is not fully settled. ${settlement.settlementReason || ""}`.trim()
                         );
                     }
                 }
-
                 member.status = update.status;
                 member.markedAt = currentTime;
                 member.markedBy = req.user._id;
             }
 
-            await attendance.save({ session });
+            if (changed.length > 0) {
+                attendance.attendanceVersion =
+                    (attendance.attendanceVersion || 0) + 1;
+                await attendance.save({ session });
 
-            const allMembers = attendance.entries.flatMap(
-                entry => entry.members
-            );
+                await AuditLog.create(
+                    [{
+                        actorType: "User",
+                        actor: req.user._id,
+                        actorLabel: req.user.name || req.user.email || null,
+                        action: "AttendanceUpdated",
+                        entityType: "Attendance",
+                        entity: attendance._id,
+                        event: event._id,
+                        occurredAt: currentTime,
+                        before: { decisions: beforeDecisions },
+                        after: {
+                            decisions: changed.map(({ update }) => ({
+                                registrationId: update.registrationId,
+                                participantId: update.participantId,
+                                status: update.status
+                            })),
+                            attendanceVersion: attendance.attendanceVersion
+                        }
+                    }],
+                    { session, ordered: true }
+                );
+            }
 
+            const dto = buildAttendanceDto(attendance, event, settlementData);
             responseData = {
                 attendanceId: attendance._id,
                 updatedCount: updates.length,
+                changedCount: changed.length,
+                unchanged: changed.length === 0,
+                attendanceVersion: attendance.attendanceVersion || 0,
                 summary: {
-                    totalParticipants: allMembers.length,
-                    present: allMembers.filter(
-                        member => member.status === "Present"
-                    ).length,
-                    absent: allMembers.filter(
-                        member => member.status === "Absent"
-                    ).length,
-                    pending: allMembers.filter(
-                        member => member.status === "Pending"
-                    ).length
+                    totalParticipants: dto.summary.totalParticipants,
+                    present: dto.summary.present,
+                    absent: dto.summary.absent,
+                    pending: dto.summary.pending
                 },
-                isFinalized: attendance.isFinalized
+                isFinalized: attendance.isFinalized,
+                currentAttendance: dto
             };
         });
 
@@ -222,7 +311,10 @@ const updateEventAttendance = async (req, res) => {
             success: false,
             message: error.statusCode
                 ? error.message
-                : "Failed to update event attendance."
+                : "Failed to update event attendance.",
+            ...(error.currentAttendance
+                ? { currentAttendance: error.currentAttendance }
+                : {})
         });
 
     } finally {

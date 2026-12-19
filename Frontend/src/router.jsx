@@ -110,6 +110,12 @@ const router = createBrowserRouter([
                 path: '/organizer/attendance',
                 element: <Attendance />,
             },
+            {
+                // Per-event alias (linked from Manage Events); the
+                // plain /organizer/attendance route above stays valid.
+                path: '/organizer/events/:eventId/attendance',
+                element: <Attendance />,
+            },
         ],
     },
 

@@ -5,6 +5,7 @@ import {
     countConfirmedEntries,
     MAXIMUM_CONFIRMED_ENTRIES
 } from "../../utils/confirmedAllowance.js";
+import { loadMyAttendanceOutcomes } from "./getMyAttendanceController.js";
 
 // "HH:MM" in Pakistan time, or null when there is no session time.
 const pktTime = (value) => {
@@ -131,6 +132,9 @@ const getMyRegistrations = async (req, res) => {
             queuePositions = queuePositionsByEntryId(waitingEntries);
         }
 
+        const { byRegistrationId: attendanceByRegistrationId } =
+            await loadMyAttendanceOutcomes(req.user._id);
+
         // Additive enrichment only: every original registration and
         // event field is preserved.
         const enriched = registrations.map((registration) => {
@@ -163,7 +167,11 @@ const getMyRegistrations = async (req, res) => {
                         ? queuePositions.get(registration._id.toString()) ??
                           null
                         : null,
-                queueDivision: registration.submissionDivision ?? null
+                queueDivision: registration.submissionDivision ?? null,
+                attendance:
+                    attendanceByRegistrationId.get(
+                        registration._id.toString()
+                    ) || null
             };
         });
 

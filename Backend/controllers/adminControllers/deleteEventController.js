@@ -5,6 +5,8 @@ import Event from "../../models/Event.js";
 import EventRegistration from "../../models/EventRegistration.js";
 import TeamInvitation from "../../models/TeamInvitation.js";
 import Notification from "../../models/Notification.js";
+import Attendance from "../../models/Attendance.js";
+import Festival from "../../models/Festival.js";
 
 const deleteEvent = async (req, res) => {
     const session = await mongoose.startSession();
@@ -22,11 +24,31 @@ const deleteEvent = async (req, res) => {
         let deletedEvent = null;
 
         await session.withTransaction(async () => {
+            // Serialize against attendance opening (which takes the
+            // same festival lock) when a festival is configured.
+            await Festival.updateOne(
+                { _id: "UNIVERSITY_TECH_FESTIVAL" },
+                { $inc: { registrationVersion: 1 } },
+                { session }
+            );
+
             const event = await Event.findById(id).session(session);
 
             if (!event) {
                 const error = new Error("Event not found.");
                 error.statusCode = 404;
+                throw error;
+            }
+
+            const attendance = await Attendance.findOne({
+                event: id
+            }).session(session);
+
+            if (attendance) {
+                const error = new Error(
+                    "An event cannot be deleted after attendance has opened."
+                );
+                error.statusCode = 409;
                 throw error;
             }
 

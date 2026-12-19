@@ -317,6 +317,181 @@ const divisionLabel = (registration, userDivision) => {
     );
 };
 
+// Attendance outcome attached to a registration once attendance has been
+// opened for its event (registration.attendance), with fallbacks to the
+// event-level flags so older payloads still lock withdrawal correctly.
+const attendanceOf = (registration) =>
+    registration?.attendance || null;
+
+const attendanceOpened = (registration) => {
+    const event = registration?.event || {};
+
+    return Boolean(
+        attendanceOf(registration) ||
+        event.attendanceOpened ||
+        event.attendanceFinalized ||
+        normalize(event.attendanceStatus) === 'open' ||
+        normalize(event.attendanceStatus) === 'finalized'
+    );
+};
+
+const renderAttendanceOutcome = (registration) => {
+    const attendance = attendanceOf(registration);
+
+    if (!attendance) return null;
+
+    const event = registration.event || {};
+    const qualification = attendance.qualification || {};
+    const isFinalized = Boolean(attendance.isFinalized);
+    const ownStatus = attendance.ownStatus || 'Pending';
+    const entryType = attendance.entryType || registration.entryType;
+    const teamName =
+        attendance.teamName ||
+        registration.teamName ||
+        registration.team?.teamName ||
+        registration.team?.name;
+    const isWorkshop =
+        event.format === 'Workshop' ||
+        normalize(qualification.status) === 'notapplicable';
+    const isTeam = entryType === 'Team' || Boolean(teamName);
+
+    const presentCount =
+        attendance.presentCount ?? qualification.presentCount;
+    const requiredPresentCount =
+        attendance.requiredPresentCount ??
+        qualification.requiredPresentCount;
+    const rosterSize =
+        attendance.submittedRosterSize ??
+        qualification.submittedRosterSize;
+    const captainPresent =
+        attendance.captainPresent ?? qualification.captainPresent;
+    const qualificationStatus =
+        qualification.status || attendance.eligibilityStatus || '';
+    const exclusionReason =
+        attendance.exclusionReason || qualification.reason || '';
+    const schedule = attendance.schedule || null;
+
+    return (
+        <div className="participant-schedule-attendance">
+            <div className="participant-schedule-attendance-header">
+                <h4>Attendance</h4>
+
+                <span
+                    className={`participant-schedule-attendance-badge ${
+                        isFinalized ? 'finalized' : 'open'
+                    }`}
+                >
+                    {isFinalized
+                        ? 'Attendance Finalized'
+                        : 'Attendance Open'}
+                </span>
+
+                <span
+                    className={`participant-schedule-attendance-badge ${normalize(ownStatus)}`}
+                >
+                    You: {ownStatus}
+                </span>
+
+                {attendance.isCaptain && (
+                    <span className="participant-schedule-attendance-badge captain">
+                        Captain
+                    </span>
+                )}
+            </div>
+
+            {isTeam && teamName && (
+                <p>
+                    Team: <strong>{teamName}</strong>
+                </p>
+            )}
+
+            {isWorkshop ? (
+                <p>
+                    {isFinalized
+                        ? normalize(ownStatus) === 'present'
+                            ? 'Workshop attendance complete.'
+                            : 'Workshop attendance not completed.'
+                        : 'Your workshop attendance will be confirmed ' +
+                          'when attendance is finalized.'}{' '}
+                    Team qualification is not applicable to workshops.
+                </p>
+            ) : (
+                <>
+                    {qualificationStatus && (
+                        <p>
+                            Qualification:{' '}
+                            <strong>{qualificationStatus}</strong>
+                            {qualification.isFinal || isFinalized
+                                ? ' (final)'
+                                : ' (not final until attendance is finalized)'}
+                        </p>
+                    )}
+
+                    {(presentCount !== undefined &&
+                        presentCount !== null) ||
+                    (requiredPresentCount !== undefined &&
+                        requiredPresentCount !== null) ? (
+                        <p>
+                            Present: {presentCount ?? 'Not available'}
+                            {requiredPresentCount !== undefined &&
+                            requiredPresentCount !== null
+                                ? ` / ${requiredPresentCount} required`
+                                : ''}
+                            {rosterSize !== undefined &&
+                            rosterSize !== null
+                                ? ` (submitted roster: ${rosterSize})`
+                                : ''}
+                            {captainPresent === true
+                                ? ' • Captain present'
+                                : captainPresent === false
+                                  ? ' • Captain not present'
+                                  : ''}
+                        </p>
+                    ) : null}
+
+                    {exclusionReason && (
+                        <p className="participant-schedule-attendance-reason">
+                            {exclusionReason}
+                        </p>
+                    )}
+                </>
+            )}
+
+            {schedule &&
+                (schedule.festivalDay ||
+                    schedule.venueName ||
+                    schedule.venue ||
+                    schedule.sessionStart) && (
+                    <p>
+                        {schedule.festivalDay
+                            ? `Day ${schedule.festivalDay}`
+                            : ''}
+                        {schedule.venueName || schedule.venue
+                            ? ` • ${venueLabel({ venue: schedule.venue || { name: schedule.venueName, code: schedule.venueCode } })}`
+                            : ''}
+                        {schedule.sessionStart
+                            ? ` • ${formatSessionRange(schedule)}`
+                            : ''}
+                    </p>
+                )}
+
+            {(attendance.openedAt || attendance.finalizedAt) && (
+                <p className="participant-schedule-attendance-times">
+                    {attendance.openedAt
+                        ? `Opened: ${formatDateTime(attendance.openedAt)}`
+                        : ''}
+                    {attendance.openedAt && attendance.finalizedAt
+                        ? ' • '
+                        : ''}
+                    {attendance.finalizedAt
+                        ? `Finalized: ${formatDateTime(attendance.finalizedAt)}`
+                        : ''}
+                </p>
+            )}
+        </div>
+    );
+};
+
 // Prefer the server's grouped schedule; fall back to deriving the groups
 // from the flat registrations list (older response). Cancelled/withdrawn
 // entries are never left in an active group.
@@ -657,6 +832,8 @@ function MySchedule() {
                     </>
                 )}
 
+                {renderAttendanceOutcome(registration)}
+
                 <div className="participant-schedule-card-actions">
                     {eventId && (
                         <Link to={`/events/${eventId}`}>
@@ -664,11 +841,17 @@ function MySchedule() {
                         </Link>
                     )}
 
-                    {type !== 'other' && (
-                        <Link to="/participant/withdraw-entry">
-                            Withdraw Entry
-                        </Link>
-                    )}
+                    {type !== 'other' &&
+                        (attendanceOpened(registration) ? (
+                            <span className="participant-schedule-withdraw-locked">
+                                Withdrawal locked — attendance has been
+                                opened for this event.
+                            </span>
+                        ) : (
+                            <Link to="/participant/withdraw-entry">
+                                Withdraw Entry
+                            </Link>
+                        ))}
                 </div>
             </article>
         );

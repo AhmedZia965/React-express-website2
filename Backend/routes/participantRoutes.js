@@ -7,6 +7,7 @@ import getProfile from "../controllers/participantControllers/getProfileControll
 import updateProfile from "../controllers/participantControllers/updateProfileController.js";
 import registerForEvent from "../controllers/participantControllers/registerForEventController.js";
 import getMyRegistrations from "../controllers/participantControllers/getMyRegistrationsController.js";
+import getMyAttendance from "../controllers/participantControllers/getMyAttendanceController.js";
 import getMyInvoices from "../controllers/participantControllers/getMyInvoicesController.js";
 import getInvoiceDetails from "../controllers/participantControllers/getInvoiceDetailsController.js";
 import submitPayment from "../controllers/participantControllers/submitPaymentController.js";
@@ -33,6 +34,8 @@ router.put("/profile", updateProfile);
 
 router.post("/registrations", registerForEvent);
 router.get("/registrations", getMyRegistrations);
+router.get("/attendance", getMyAttendance);
+router.get("/registrations/:registrationId/attendance", getMyAttendance);
 
 router.get("/invoices", getMyInvoices);
 router.get("/invoices/:invoiceId", getInvoiceDetails);

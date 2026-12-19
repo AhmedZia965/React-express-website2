@@ -209,10 +209,23 @@ export const getEventAttendance = async (eventId) => {
 };
 
 // Update Event Attendance
-export const updateEventAttendance = async (eventId, updates) => {
+// expectedAttendanceVersion is optional so existing two-argument calls
+// keep working; when supplied it guards against overwriting a record
+// that changed since it was loaded (the server answers 409).
+export const updateEventAttendance = async (
+    eventId,
+    updates,
+    expectedAttendanceVersion
+) => {
     const response = await axios.put(
         `${BASE_URL}/organizer/events/${eventId}/attendance`,
-        { updates },
+        {
+            updates,
+            ...(expectedAttendanceVersion !== undefined &&
+            expectedAttendanceVersion !== null
+                ? { expectedAttendanceVersion }
+                : {})
+        },
         {
             headers: {
                 Authorization: `Bearer ${getToken()}`
@@ -224,10 +237,19 @@ export const updateEventAttendance = async (eventId, updates) => {
 };
 
 // Finalize Event Attendance
-export const finalizeEventAttendance = async (eventId) => {
+// expectedAttendanceVersion is optional so existing one-argument calls
+// keep working; when supplied it guards against finalizing a record
+// that changed since it was loaded (the server answers 409).
+export const finalizeEventAttendance = async (
+    eventId,
+    expectedAttendanceVersion
+) => {
     const response = await axios.put(
         `${BASE_URL}/organizer/events/${eventId}/attendance/finalize`,
-        {},
+        expectedAttendanceVersion !== undefined &&
+        expectedAttendanceVersion !== null
+            ? { expectedAttendanceVersion }
+            : {},
         {
             headers: {
                 Authorization: `Bearer ${getToken()}`

@@ -37,7 +37,8 @@ const auditLogSchema = new mongoose.Schema(
                 "TeamInvitation",
                 "Evaluation",
                 "CompetitionResult",
-                "Appeal"
+                "Appeal",
+                "Attendance"
             ],
             required: true
         },

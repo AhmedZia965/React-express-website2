@@ -7,6 +7,12 @@ import Venue from "../../models/Venue.js";
 import EventRegistration from "../../models/EventRegistration.js";
 import Invoice from "../../models/Invoice.js";
 import Attendance from "../../models/Attendance.js";
+import AuditLog from "../../models/AuditLog.js";
+import {
+    attendanceOpenEligibility,
+    buildAttendanceDto,
+    loadAttendanceSettlement
+} from "../../utils/attendance.js";
 
 const createError = (message, statusCode = 400) => {
     const error = new Error(message);
@@ -17,8 +23,16 @@ const createError = (message, statusCode = 400) => {
 const openEventAttendance = async (req, res) => {
     const session = await mongoose.startSession();
 
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+        return res.status(400).json({
+            success: false,
+            message: "Invalid event ID."
+        });
+    }
+
     try {
         let responseData;
+        let alreadyOpened = false;
 
         await session.withTransaction(async () => {
 
@@ -69,37 +83,35 @@ const openEventAttendance = async (req, res) => {
                 );
             }
 
-            if (event.isCancelled) {
-                throw createError(
-                    "Attendance cannot be opened for a cancelled event."
-                );
-            }
-
-            if (!event.isScheduled || !event.venue) {
-                throw createError(
-                    "Attendance can only be opened for a scheduled event."
-                );
-            }
-
-            if (
-                !event.closingTime ||
-                currentTime < new Date(event.closingTime)
-            ) {
-                throw createError(
-                    "Attendance can only be opened after event registration closes."
-                );
-            }
-
-            // Prevent attendance from being opened more than once.
+            // Idempotent retry: opening an already-open attendance
+            // returns the recorded record without repeating effects.
             const existingAttendance = await Attendance.findOne({
                 event: event._id
             }).session(session);
 
             if (existingAttendance) {
-                throw createError(
-                    "Attendance has already been opened for this event.",
-                    409
+                alreadyOpened = true;
+                const settlement = await loadAttendanceSettlement(
+                    existingAttendance,
+                    session
                 );
+                responseData = buildAttendanceDto(
+                    existingAttendance,
+                    event,
+                    settlement
+                );
+                responseData.totalEntries = responseData.summary.totalEntries;
+                responseData.totalParticipants =
+                    responseData.summary.totalParticipants;
+                return;
+            }
+
+            const eligibility = attendanceOpenEligibility(
+                event,
+                currentTime
+            );
+            if (!eligibility.canOpen) {
+                throw createError(eligibility.reason);
             }
 
             const venue = await Venue.findById(
@@ -274,6 +286,8 @@ const openEventAttendance = async (req, res) => {
                     event: event._id,
                     eventCode: event.code,
                     eventTitle: event.title,
+                    eventFormat: event.format,
+                    attendanceVersion: 0,
                     openedBy: req.user._id,
                     openedAt: currentTime,
 
@@ -284,7 +298,8 @@ const openEventAttendance = async (req, res) => {
                         venueName: venue.name,
                         sessionStart: event.sessionStart,
                         sessionEnd: event.sessionEnd,
-                        scheduleVersion: event.scheduleVersion
+                        scheduleVersion: event.scheduleVersion,
+                        assignedJudges: event.assignedJudges || []
                     },
 
                     entries: attendanceEntries
@@ -292,25 +307,48 @@ const openEventAttendance = async (req, res) => {
                 { session }
             );
 
-            responseData = {
-                attendanceId: attendance._id,
-                eventId: event._id,
-                eventCode: event.code,
-                eventTitle: event.title,
-                openedAt: attendance.openedAt,
-                schedule: attendance.scheduleSnapshot,
-                totalEntries: attendance.entries.length,
-                totalParticipants: attendance.entries.reduce(
-                    (total, entry) => total + entry.members.length,
-                    0
-                ),
-                isFinalized: false
-            };
+            await AuditLog.create(
+                [{
+                    actorType: "User",
+                    actor: req.user._id,
+                    actorLabel: req.user.name || req.user.email || null,
+                    action: "AttendanceOpened",
+                    entityType: "Attendance",
+                    entity: attendance._id,
+                    event: event._id,
+                    occurredAt: currentTime,
+                    before: null,
+                    after: {
+                        eventCode: event.code,
+                        eventFormat: event.format,
+                        schedule: attendance.scheduleSnapshot,
+                        totalEntries: attendance.entries.length,
+                        totalParticipants: attendance.entries.reduce(
+                            (total, entry) => total + entry.members.length,
+                            0
+                        ),
+                        isFinalized: false
+                    }
+                }],
+                { session, ordered: true }
+            );
+
+            const settlement = await loadAttendanceSettlement(
+                attendance,
+                session
+            );
+            responseData = buildAttendanceDto(attendance, event, settlement);
+            responseData.totalEntries = responseData.summary.totalEntries;
+            responseData.totalParticipants =
+                responseData.summary.totalParticipants;
         });
 
-        return res.status(201).json({
+        return res.status(alreadyOpened ? 200 : 201).json({
             success: true,
-            message: "Event attendance opened successfully.",
+            message: alreadyOpened
+                ? "Attendance has already been opened for this event."
+                : "Event attendance opened successfully.",
+            alreadyOpened,
             attendance: responseData
         });
 

@@ -108,7 +108,12 @@ const attendanceEntrySchema = new mongoose.Schema(
             type: String,
             trim: true,
             default: null
-        }
+        },
+
+        // Qualification counts recorded at finalization (Section 6/9).
+        presentCount: { type: Number, default: null },
+        requiredPresentCount: { type: Number, default: null },
+        captainPresent: { type: Boolean, default: null }
     },
     { _id: false }
 );
@@ -133,6 +138,17 @@ const attendanceSchema = new mongoose.Schema(
             type: String,
             required: true,
             trim: true
+        },
+
+        eventFormat: {
+            type: String,
+            enum: ["Workshop", "Competition", null],
+            default: null
+        },
+
+        attendanceVersion: {
+            type: Number,
+            default: 0
         },
 
         openedBy: {
@@ -181,6 +197,14 @@ const attendanceSchema = new mongoose.Schema(
             scheduleVersion: {
                 type: Number,
                 required: true
+            },
+
+            assignedJudges: {
+                type: [{
+                    type: mongoose.Schema.Types.ObjectId,
+                    ref: "User"
+                }],
+                default: []
             }
         },
 

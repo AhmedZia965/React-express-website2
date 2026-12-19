@@ -332,3 +332,96 @@
         grid-template-columns: 1fr;
     }
 }
+
+/* SECTION 6: ATTENDANCE OUTCOME ON REGISTRATION CARDS */
+
+.participant-schedule-attendance {
+    margin: 18px 0 4px;
+    padding: 16px 18px;
+    background: var(--bg-primary);
+    border: 1px solid var(--border-color);
+    border-radius: 9px;
+}
+
+.participant-schedule-attendance-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.participant-schedule-attendance-header h4 {
+    margin: 0 6px 0 0;
+    color: var(--text-primary);
+    font-size: 15px;
+}
+
+.participant-schedule-attendance-badge {
+    padding: 5px 10px;
+    border-radius: 20px;
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.participant-schedule-attendance-badge.open,
+.participant-schedule-attendance-badge.pending {
+    background: rgba(234, 179, 8, 0.12);
+    color: #eab308;
+}
+
+.participant-schedule-attendance-badge.finalized,
+.participant-schedule-attendance-badge.present {
+    background: rgba(34, 197, 94, 0.12);
+    color: #22c55e;
+}
+
+.participant-schedule-attendance-badge.absent {
+    background: rgba(239, 68, 68, 0.12);
+    color: #ef4444;
+}
+
+.participant-schedule-attendance-badge.captain {
+    background: rgba(59, 130, 246, 0.12);
+    color: #3b82f6;
+}
+
+.participant-schedule-attendance p {
+    margin: 6px 0;
+    color: var(--text-secondary);
+    font-size: 14px;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+}
+
+.participant-schedule-attendance p strong {
+    color: var(--text-primary);
+}
+
+.participant-schedule-attendance-reason {
+    color: #ef4444;
+}
+
+.participant-schedule-attendance-times {
+    font-size: 12px;
+}
+
+.participant-schedule-withdraw-locked {
+    color: var(--text-secondary);
+    font-size: 14px;
+    font-style: italic;
+    line-height: 1.5;
+}
+
+@media (max-width: 700px) {
+    .participant-schedule-attendance {
+        padding: 14px;
+    }
+
+    .participant-schedule-attendance-badge {
+        white-space: normal;
+    }
+}

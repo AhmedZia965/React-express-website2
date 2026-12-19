@@ -77,6 +77,16 @@ export const getMyRegistrations = async () => {
     return response.data;
 };
 
+// Get My Attendance Outcomes
+export const getMyAttendance = async () => {
+    const response = await axios.get(
+        `${BASE_URL}/participant/attendance`,
+        getAuthConfig()
+    );
+
+    return response.data;
+};
+
 // Create Competition Team
 export const createTeam = async (teamData) => {
     const response = await axios.post(

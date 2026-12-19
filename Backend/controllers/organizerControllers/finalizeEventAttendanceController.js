@@ -4,7 +4,13 @@ import mongoose from "mongoose";
 import Event from "../../models/Event.js";
 import Festival from "../../models/Festival.js";
 import Attendance from "../../models/Attendance.js";
-import Invoice from "../../models/Invoice.js";
+import AuditLog from "../../models/AuditLog.js";
+import {
+    buildAttendanceDto,
+    evaluateQualification,
+    loadAttendanceSettlement,
+    settlementForInvoice
+} from "../../utils/attendance.js";
 
 const createError = (message, statusCode = 400) => {
     const error = new Error(message);
@@ -15,8 +21,70 @@ const createError = (message, statusCode = 400) => {
 const finalizeEventAttendance = async (req, res) => {
     const session = await mongoose.startSession();
 
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+        return res.status(400).json({
+            success: false,
+            message: "Invalid event ID."
+        });
+    }
+
+    const { expectedAttendanceVersion } = req.body || {};
+    if (
+        expectedAttendanceVersion !== undefined &&
+        (!Number.isInteger(expectedAttendanceVersion) ||
+            expectedAttendanceVersion < 0)
+    ) {
+        return res.status(400).json({
+            success: false,
+            message: "expectedAttendanceVersion must be a non-negative whole number."
+        });
+    }
+
     try {
         let responseData;
+        let alreadyFinalized = false;
+
+        const buildResponse = (attendance, event, settlementData) => {
+            const dto = buildAttendanceDto(attendance, event, settlementData);
+            const excludedEntries = dto.entries.filter(
+                entry => entry.qualification.status === "Excluded"
+            );
+            const eligibleEntries = dto.entries.filter(
+                entry => entry.qualification.status === "Eligible"
+            );
+            return {
+                attendanceId: attendance._id,
+                eventId: event._id,
+                eventCode: attendance.eventCode,
+                eventTitle: attendance.eventTitle,
+                eventFormat: dto.eventFormat,
+                finalizedAt: attendance.finalizedAt,
+                finalizedBy: attendance.finalizedBy,
+                attendanceVersion: attendance.attendanceVersion || 0,
+                summary: {
+                    totalParticipants: dto.summary.totalParticipants,
+                    present: dto.summary.present,
+                    absent: dto.summary.absent,
+                    pending: dto.summary.pending,
+                    totalEntries: dto.summary.totalEntries,
+                    eligibleEntries: eligibleEntries.length,
+                    excludedEntries: excludedEntries.length
+                },
+                eligibleEntries: eligibleEntries.map(entry => ({
+                    registrationId: entry.registrationId,
+                    teamName: entry.teamName
+                })),
+                excludedEntries: excludedEntries.map(entry => ({
+                    registrationId: entry.registrationId,
+                    teamName: entry.teamName,
+                    reason: entry.exclusionReason
+                })),
+                entries: dto.entries,
+                currentAttendance: dto,
+                workshopCompleted: dto.workshopCompleted,
+                isFinalized: true
+            };
+        };
 
         await session.withTransaction(async () => {
 
@@ -64,12 +132,6 @@ const finalizeEventAttendance = async (req, res) => {
                 );
             }
 
-            if (event.isCancelled) {
-                throw createError(
-                    "Attendance cannot be finalized for a cancelled event."
-                );
-            }
-
             const attendance = await Attendance.findOne({
                 event: event._id
             }).session(session);
@@ -81,11 +143,38 @@ const finalizeEventAttendance = async (req, res) => {
                 );
             }
 
+            const settlementData = await loadAttendanceSettlement(
+                attendance,
+                session
+            );
+
             if (attendance.isFinalized) {
+                // Idempotent retry returns the recorded final outcome.
+                alreadyFinalized = true;
+                responseData = buildResponse(attendance, event, settlementData);
+                return;
+            }
+
+            if (event.isCancelled) {
                 throw createError(
-                    "Attendance has already been finalized.",
+                    "Attendance cannot be finalized for a cancelled event."
+                );
+            }
+
+            if (
+                expectedAttendanceVersion !== undefined &&
+                expectedAttendanceVersion !== (attendance.attendanceVersion || 0)
+            ) {
+                const error = createError(
+                    "Attendance was changed by another session. Reload the current attendance before finalizing.",
                     409
                 );
+                error.currentAttendance = buildAttendanceDto(
+                    attendance,
+                    event,
+                    settlementData
+                );
+                throw error;
             }
 
             const allMembers = attendance.entries.flatMap(
@@ -102,45 +191,31 @@ const finalizeEventAttendance = async (req, res) => {
                 );
             }
 
-            // Recheck payment eligibility before finalization.
-            const invoiceIds = attendance.entries.map(
-                entry => entry.invoice
-            );
-
-            const invoices = await Invoice.find({
-                _id: { $in: invoiceIds }
-            }).session(session);
-
-            const invoiceById = new Map(
-                invoices.map(invoice => [
-                    invoice._id.toString(),
-                    invoice
-                ])
-            );
+            // Recheck fully-settled eligibility, reconciling the
+            // invoice against verified payments (not status alone).
+            const { invoiceById, verifiedByInvoiceId } = settlementData;
 
             for (const entry of attendance.entries) {
                 const invoice = invoiceById.get(
                     entry.invoice.toString()
                 );
-
                 if (!invoice) {
                     throw createError(
                         "An attendance entry has a missing invoice."
                     );
                 }
-
-                const isFullyPaid =
-                    invoice.status === "Paid" &&
-                    invoice.balanceDue === 0;
-
+                const settlement = settlementForInvoice(
+                    invoice,
+                    verifiedByInvoiceId.get(entry.invoice.toString()) || 0
+                );
                 if (
-                    !isFullyPaid &&
+                    !settlement.isFullySettled &&
                     entry.members.some(
                         member => member.status === "Present"
                     )
                 ) {
                     throw createError(
-                        `Entry ${entry.teamName || entry.registration} has a Present participant but its invoice is not fully paid.`
+                        `Entry ${entry.teamName || entry.registration} has a Present participant but its entry is not fully settled. ${settlement.settlementReason || ""}`.trim()
                     );
                 }
             }
@@ -248,56 +323,77 @@ const finalizeEventAttendance = async (req, res) => {
                 }
             }
 
+            for (const entry of attendance.entries) {
+                const qualification = evaluateQualification(
+                    entry,
+                    event.format,
+                    true
+                );
+                entry.presentCount = qualification.presentCount;
+                entry.requiredPresentCount =
+                    qualification.requiredPresentCount;
+                entry.captainPresent = qualification.captainPresent;
+                if (event.format === "Competition") {
+                    entry.eligibilityStatus = qualification.status;
+                    entry.exclusionReason = qualification.exclusionReason;
+                }
+            }
+
+            const beforeSummary = {
+                isFinalized: false,
+                attendanceVersion: attendance.attendanceVersion || 0,
+                pending: pendingMembers.length
+            };
+
             attendance.isFinalized = true;
             attendance.finalizedBy = req.user._id;
             attendance.finalizedAt = currentTime;
+            attendance.attendanceVersion =
+                (attendance.attendanceVersion || 0) + 1;
+            if (!attendance.eventFormat) {
+                attendance.eventFormat = event.format;
+            }
 
             await attendance.save({ session });
 
-            const eligibleEntries = event.format === "Competition"
-                ? attendance.entries.filter(
-                    entry => entry.eligibilityStatus === "Eligible"
-                )
-                : [];
+            await AuditLog.create(
+                [{
+                    actorType: "User",
+                    actor: req.user._id,
+                    actorLabel: req.user.name || req.user.email || null,
+                    action: "AttendanceFinalized",
+                    entityType: "Attendance",
+                    entity: attendance._id,
+                    event: event._id,
+                    occurredAt: currentTime,
+                    before: beforeSummary,
+                    after: {
+                        isFinalized: true,
+                        attendanceVersion: attendance.attendanceVersion,
+                        finalizedAt: attendance.finalizedAt,
+                        entries: attendance.entries.map(entry => ({
+                            registrationId: entry.registration,
+                            eligibilityStatus: entry.eligibilityStatus,
+                            exclusionReason: entry.exclusionReason,
+                            presentCount: entry.presentCount,
+                            requiredPresentCount:
+                                entry.requiredPresentCount,
+                            captainPresent: entry.captainPresent
+                        }))
+                    }
+                }],
+                { session, ordered: true }
+            );
 
-            const excludedEntries = event.format === "Competition"
-                ? attendance.entries.filter(
-                    entry => entry.eligibilityStatus === "Excluded"
-                )
-                : [];
-
-            responseData = {
-                attendanceId: attendance._id,
-                eventId: event._id,
-                eventCode: attendance.eventCode,
-                eventTitle: attendance.eventTitle,
-                eventFormat: event.format,
-                finalizedAt: attendance.finalizedAt,
-                finalizedBy: attendance.finalizedBy,
-                summary: {
-                    totalParticipants: allMembers.length,
-                    present: allMembers.filter(
-                        member => member.status === "Present"
-                    ).length,
-                    absent: allMembers.filter(
-                        member => member.status === "Absent"
-                    ).length,
-                    totalEntries: attendance.entries.length,
-                    eligibleEntries: eligibleEntries.length,
-                    excludedEntries: excludedEntries.length
-                },
-                excludedEntries: excludedEntries.map(entry => ({
-                    registrationId: entry.registration,
-                    teamName: entry.teamName,
-                    reason: entry.exclusionReason
-                })),
-                isFinalized: true
-            };
+            responseData = buildResponse(attendance, event, settlementData);
         });
 
         return res.status(200).json({
             success: true,
-            message: "Event attendance finalized successfully. It can no longer be changed.",
+            message: alreadyFinalized
+                ? "Attendance has already been finalized."
+                : "Event attendance finalized successfully. It can no longer be changed.",
+            alreadyFinalized,
             attendance: responseData
         });
 
@@ -308,7 +404,10 @@ const finalizeEventAttendance = async (req, res) => {
             success: false,
             message: error.statusCode
                 ? error.message
-                : "Failed to finalize event attendance."
+                : "Failed to finalize event attendance.",
+            ...(error.currentAttendance
+                ? { currentAttendance: error.currentAttendance }
+                : {})
         });
 
     } finally {

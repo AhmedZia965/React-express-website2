@@ -368,6 +368,80 @@ balance unchanged, keeps the reference reserved and notifies the submitted
 roster. Repeating the identical rejection returns the recorded outcome;
 a different reason or the opposite decision is rejected with `409`.
 
+## Section 6 — Attendance management
+
+Attendance opens only for a published, scheduled, non-cancelled event
+after registration closes, using the festival clock. Opening snapshots
+(freezes) the venue, session, assigned judges and confirmed roster
+(original submitted team rosters with the recorded captain). After
+opening, the event cannot be rescheduled, unpublished, cancelled or
+deleted, and entries cannot be withdrawn. Every confirmed member must
+be marked Present or Absent before finalization; only members of fully
+settled entries may be Present. "Fully settled" is reconciled, not
+trusted from invoice status alone: the invoice must be `Paid`, not
+voided, with zero balance, recorded paid amount covering the charge,
+and verified payments covering the charge (a zero charge is settled).
+Final attendance cannot be revised. Competition qualification is
+calculated at finalization: the recorded captain must be present and
+at least `ceil(75% of the submitted roster)` members present, captain
+counted once. Excluded teams carry the reason and receive no rank
+(ranking is Section 9). Workshops record attendance without
+competitive qualification (`qualification.status: "NotApplicable"`).
+Open, update and finalize write audit records with actor, festival
+time and before/after values (retrieval is Section 11).
+
+### `GET /api/organizer/events` (Organizer only)
+Existing event fields preserved; each event adds `attendanceOpened`,
+`attendanceFinalized`, `attendanceStatus`
+(`NotOpened`/`Open`/`Finalized`), `attendanceVersion`,
+`canOpenAttendance` and `canOpenAttendanceReason`.
+
+### `POST /api/organizer/events/:id/attendance/open` (Organizer only)
+Opens attendance (`201`). Repeating the call is idempotent: it returns
+the recorded attendance with `200` and `alreadyOpened: true`, without
+repeating audit or other effects. Response `attendance` is the DTO
+below, plus the historical `totalEntries`/`totalParticipants`.
+
+### `GET /api/organizer/events/:id/attendance` (Organizer only)
+When not opened: `404` with `attendance: null`, `attendanceStatus`,
+`canOpen`, `canOpenReason` and an event summary. When opened:
+`attendance` DTO with frozen `schedule`, `openedBy`/`openedAt`,
+`finalizedBy`/`finalizedAt`, `attendanceVersion`, `canEdit`,
+`canFinalize` (+ reasons), `pendingCount`, `summary`, and `entries`.
+Each entry adds `originalCaptain`, `submittedRosterSize`,
+present/absent/pending counts, `requiredPresentCount`,
+`captainPresent`, `eligibilityStatus`, `exclusionReason`,
+`qualification` and `payment` (including `verifiedAmount`,
+`isFullySettled`, `settlementReason`); each member adds `isCaptain`,
+`canBeMarkedPresent` and `presentUnavailableReason`. Original fields
+are preserved.
+
+### `PUT /api/organizer/events/:id/attendance` (Organizer only)
+Body: `{ updates: [{ registrationId, participantId, status }],
+expectedAttendanceVersion? }` where status is `Present` or `Absent`.
+Only frozen-roster members can be marked; Present requires a fully
+settled entry. A stale `expectedAttendanceVersion` is rejected `409`
+with `currentAttendance`. Repeating identical decisions is a no-op
+(`unchanged: true`, no version bump or duplicate audit), including
+after finalization; a conflicting change after finalization is `409`.
+
+### `PUT /api/organizer/events/:id/attendance/finalize` (Organizer only)
+Body: `{ expectedAttendanceVersion? }`. Rejected while any member is
+Pending, or if a Present member's entry is not fully settled.
+Finalizes, records qualification/exclusion per competition entry and
+locks the record. Repeating finalization returns the recorded outcome
+with `alreadyFinalized: true` and does not repeat audit/effects.
+
+### `GET /api/participant/attendance` (Participant only)
+The caller's own attendance outcomes only (entries whose frozen roster
+includes the caller): own Present/Absent/Pending status, frozen
+schedule, team qualification/exclusion reason and counts. No other
+entry's roster and no member emails are exposed.
+`GET /api/participant/registrations/:registrationId/attendance`
+returns the single own outcome or `404`. The same outcome is embedded
+additively as `attendance` on each registration returned by
+`GET /api/participant/registrations`.
+
 ## Regression baseline and intentional behaviour changes
 
 Baseline: original `main` at `49b1d32`. No backend route, frontend route,
@@ -404,6 +478,13 @@ Intentional changes required by the spec:
   responses add the composed `statement` and payment/refund history;
   `GET /api/admin/payments` history/search is additive and the pending
   queue endpoint is preserved.
+- Section 6: attendance open/save/finalize retries are idempotent
+  instead of errors; Present requires reconciled fully-settled status
+  (verified payments must cover the charge, not invoice status alone);
+  attendance DTOs expose qualification/exclusion and settlement detail;
+  participants can read their own attendance outcome; admin event
+  deletion and entry withdrawal are blocked once attendance has opened.
+  Existing attendance routes and response fields are preserved.
 - Section 3: cancelled events cannot be scheduled/published/unpublished;
   scheduling is frozen once attendance opens; identical schedule
   resubmission is a no-op instead of a version bump plus duplicate

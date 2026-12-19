@@ -6,6 +6,7 @@ import EventRegistration from "../../models/EventRegistration.js";
 import Festival from "../../models/Festival.js";
 import Notification from "../../models/Notification.js";
 import AuditLog from "../../models/AuditLog.js";
+import Attendance from "../../models/Attendance.js";
 
 import settleWaitingLists from "../../utils/settleWaitingLists.js";
 import processWithdrawalRefund from "../../utils/processWithdrawalRefund.js";
@@ -70,6 +71,17 @@ const withdrawEntryOrganizer = async (req, res) => {
             }
 
             const currentTime = new Date(festival.festivalClock);
+            // Opening attendance freezes the roster, even if the
+            // festival clock is later moved back into the window.
+            const attendance = await Attendance.findOne({
+                event: event._id
+            }).session(session);
+            if (attendance) {
+                throw new Error(
+                    "Entries cannot be withdrawn after attendance has opened."
+                );
+            }
+
 
             if (
                 !event.openingTime ||

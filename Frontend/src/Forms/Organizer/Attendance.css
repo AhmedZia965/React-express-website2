@@ -513,3 +513,143 @@
         flex-direction: column;
     }
 }
+
+/* SECTION 6: ATTENDANCE STATUS, QUALIFICATION AND LOCKING */
+
+.attendance-selector-status {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 14px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.attendance-selector-status strong {
+    color: var(--text-primary);
+}
+
+.attendance-cannot-open {
+    color: #d97706;
+    font-weight: 600;
+}
+
+.attendance-locked-note,
+.attendance-finalize-reason {
+    margin-top: 18px;
+    color: #d97706;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.attendance-actions .attendance-finalize-reason {
+    width: 100%;
+    margin-top: 0;
+}
+
+.attendance-captain-badge {
+    display: inline-block;
+    margin-left: 8px;
+    padding: 2px 8px;
+    border-radius: 20px;
+    background: rgba(59, 130, 246, 0.12);
+    color: #3b82f6;
+    font-size: 11px;
+    font-weight: 700;
+    vertical-align: middle;
+    white-space: nowrap;
+}
+
+.attendance-entry-captain {
+    display: block;
+    margin-top: 6px;
+}
+
+.attendance-settlement-reason {
+    max-width: 320px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.attendance-entry-counts {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 18px;
+}
+
+.attendance-entry-counts div {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 13px;
+    border-radius: 10px;
+    background: var(--bg-secondary);
+}
+
+.attendance-entry-counts span {
+    color: var(--text-secondary);
+    font-size: 12px;
+}
+
+.attendance-entry-counts strong {
+    color: var(--text-primary);
+    font-size: 15px;
+    overflow-wrap: anywhere;
+}
+
+.attendance-qualification {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 16px;
+    padding: 14px 16px;
+    border-radius: 10px;
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    font-size: 14px;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+}
+
+.attendance-qualification strong {
+    color: var(--text-primary);
+}
+
+.attendance-qualification.eligible {
+    background: rgba(5, 150, 105, 0.1);
+}
+
+.attendance-qualification.eligible strong {
+    color: #059669;
+}
+
+.attendance-qualification.excluded {
+    background: rgba(220, 38, 38, 0.1);
+}
+
+.attendance-qualification.excluded strong {
+    color: #dc2626;
+}
+
+.attendance-qualification.pending {
+    background: rgba(217, 119, 6, 0.1);
+}
+
+.attendance-qualification.pending strong {
+    color: #d97706;
+}
+
+@media (max-width: 600px) {
+    .attendance-entry-counts {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .attendance-settlement-reason {
+        max-width: none;
+    }
+
+    .attendance-payment-warning {
+        text-align: left;
+        overflow-wrap: anywhere;
+    }
+}

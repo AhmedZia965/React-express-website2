@@ -568,6 +568,20 @@ function ManageEvents() {
                                                 : 'Schedule Event'}
                                         </Link>
 
+                                        <Link
+                                            to={`/organizer/events/${event._id}/attendance`}
+                                            className="schedule-event-button"
+                                        >
+                                            Attendance
+                                            {event.attendanceStatus === 'Finalized' ||
+                                            event.attendanceFinalized
+                                                ? ' (Finalized)'
+                                                : event.attendanceStatus === 'Open' ||
+                                                  event.attendanceOpened
+                                                  ? ' (Open)'
+                                                  : ''}
+                                        </Link>
+
                                     </div>
                                 </div>
                             ))}
