@@ -7,6 +7,7 @@ import Venue from "../../models/Venue.js";
 import User from "../../models/User.js";
 import EventRegistration from "../../models/EventRegistration.js";
 import Notification from "../../models/Notification.js";
+import Attendance from "../../models/Attendance.js";
 import settleWaitingLists from "../../utils/settleWaitingLists.js";
 
 const getPKTDate = (date) => {
@@ -24,10 +25,49 @@ const createError = (message, statusCode = 400) => {
     return error;
 };
 
+export const requiredVenueSeatsFor = (event) =>
+    event.format === "Competition" ? event.capacity * 4 : event.capacity;
+
+// Summary of the allocation currently stored for an event. Returned on
+// stale-version and conflict rejections so the organizer can immediately
+// see (and the UI can reload) the allocation that remains in force.
+const currentScheduleSummary = (event, venueDoc = null) => ({
+    eventId: event._id,
+    eventCode: event.code,
+    eventTitle: event.title,
+    format: event.format,
+    capacity: event.capacity,
+    requiredVenueSeats: requiredVenueSeatsFor(event),
+    isPublished: event.isPublished,
+    isCancelled: event.isCancelled,
+    isScheduled: event.isScheduled,
+    festivalDay: event.festivalDay,
+    venue: venueDoc
+        ? {
+            id: venueDoc._id,
+            _id: venueDoc._id,
+            code: venueDoc.code,
+            name: venueDoc.name,
+            capacity: venueDoc.capacity
+        }
+        : event.venue,
+    sessionStart: event.sessionStart,
+    sessionEnd: event.sessionEnd,
+    assignedJudges: event.assignedJudges || [],
+    scheduleVersion: event.scheduleVersion
+});
+
 const scheduleEvent = async (req, res) => {
     const session = await mongoose.startSession();
 
     try {
+        if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+            return res.status(400).json({
+                success: false,
+                message: "A valid event ID is required."
+            });
+        }
+
         const {
             festivalDay,
             venueId,
@@ -163,14 +203,54 @@ const scheduleEvent = async (req, res) => {
                 throw createError("Event not found.", 404);
             }
 
-            // Reject outdated schedule requests.
+            // A cancelled event can never be (re)allocated.
+            if (event.isCancelled) {
+                const error = createError(
+                    "A cancelled event cannot be scheduled.",
+                    409
+                );
+                error.currentSchedule = currentScheduleSummary(event);
+                throw error;
+            }
+
+            // Opening attendance fixes the venue, session and roster:
+            // the allocation is frozen from that point on.
+            const attendance = await Attendance.findOne({
+                event: event._id
+            }).session(session);
+
+            if (attendance) {
+                const error = createError(
+                    attendance.isFinalized
+                        ? "Attendance is final for this event; its schedule can no longer be changed."
+                        : "Attendance has been opened for this event; its schedule is fixed.",
+                    409
+                );
+                error.currentSchedule = currentScheduleSummary(event);
+                throw error;
+            }
+
+            // Note: unpublished (draft) events may still be allocated,
+            // preserving the existing organizer workflow (the schedule
+            // link is offered for drafts). The allocation only becomes
+            // public when the event is published, and a published event
+            // awaiting allocation stays registrable as unscheduled.
+
+            // Reject outdated schedule requests, even if the requested
+            // time would otherwise be available.
             if (
                 event.scheduleVersion !== expectedScheduleVersion
             ) {
-                throw createError(
+                const currentVenue = event.venue
+                    ? await Venue.findById(event.venue).session(session)
+                    : null;
+                const error = createError(
                     "This event's schedule has changed. Refresh and try again.",
                     409
                 );
+                error.currentSchedule =
+                    currentScheduleSummary(event, currentVenue);
+                throw error;
             }
 
             const isRescheduling = event.isScheduled;
@@ -218,9 +298,7 @@ const scheduleEvent = async (req, res) => {
 
             // Workshop: one seat per advertised place.
             // Competition: four seats per advertised team.
-            const requiredSeats = event.format === "Competition"
-                ? event.capacity * 4
-                : event.capacity;
+            const requiredSeats = requiredVenueSeatsFor(event);
 
             if (venue.capacity < requiredSeats) {
                 throw createError(
@@ -273,11 +351,16 @@ const scheduleEvent = async (req, res) => {
                 .select(
                     "_id code title venue festivalDay sessionStart sessionEnd assignedJudges"
                 )
+                .populate("venue", "code name capacity")
                 .session(session);
 
             const conflicts = new Map();
 
-            const addConflict = (otherEvent, conflictType) => {
+            // Identify the affected records (venue / judge / this
+            // event's own confirmed entries) without exposing another
+            // event's private roster: no participant names, emails or
+            // other-event entry details are included.
+            const addConflict = (otherEvent, conflictType, affectedRecord) => {
                 const key = otherEvent._id.toString();
 
                 if (!conflicts.has(key)) {
@@ -288,7 +371,8 @@ const scheduleEvent = async (req, res) => {
                         festivalDay: otherEvent.festivalDay,
                         sessionStart: otherEvent.sessionStart,
                         sessionEnd: otherEvent.sessionEnd,
-                        conflictTypes: []
+                        conflictTypes: [],
+                        affectedRecords: []
                     });
                 }
 
@@ -297,15 +381,35 @@ const scheduleEvent = async (req, res) => {
                 if (!conflict.conflictTypes.includes(conflictType)) {
                     conflict.conflictTypes.push(conflictType);
                 }
+
+                if (affectedRecord) {
+                    const alreadyListed = conflict.affectedRecords.some(
+                        record =>
+                            JSON.stringify(record) ===
+                            JSON.stringify(affectedRecord)
+                    );
+                    if (!alreadyListed) {
+                        conflict.affectedRecords.push(affectedRecord);
+                    }
+                }
             };
 
             // Check venue conflicts.
             for (const otherEvent of overlappingEvents) {
+                const otherVenueId = otherEvent.venue?._id || otherEvent.venue;
                 if (
-                    otherEvent.venue &&
-                    otherEvent.venue.toString() === venue._id.toString()
+                    otherVenueId &&
+                    otherVenueId.toString() === venue._id.toString()
                 ) {
-                    addConflict(otherEvent, "Venue");
+                    addConflict(otherEvent, "Venue", {
+                        type: "Venue",
+                        venue: {
+                            id: venue._id,
+                            code: venue.code,
+                            name: venue.name,
+                            capacity: venue.capacity
+                        }
+                    });
                 }
             }
 
@@ -320,12 +424,13 @@ const scheduleEvent = async (req, res) => {
                         otherEvent.assignedJudges || []
                     ).map(id => id.toString());
 
-                    const hasJudgeConflict = otherJudgeIds.some(id =>
-                        selectedJudgeIds.includes(id)
-                    );
-
-                    if (hasJudgeConflict) {
-                        addConflict(otherEvent, "Judge");
+                    for (const judge of assignedJudges) {
+                        if (otherJudgeIds.includes(judge._id.toString())) {
+                            addConflict(otherEvent, "Judge", {
+                                type: "Judge",
+                                judge: { id: judge._id, name: judge.name }
+                            });
+                        }
                     }
                 }
             }
@@ -337,28 +442,27 @@ const scheduleEvent = async (req, res) => {
                     status: "Confirmed"
                 }).session(session);
 
-            // Collect all participants, including team members.
+            // Collect all participants, including team members, and
+            // remember which of this event's own entries each belongs
+            // to so conflicts can name the affected own entries.
             const participantIds = new Set();
+            const ownEntryIdsByParticipant = new Map();
+
+            const rememberParticipant = (participantId, entryId) => {
+                if (!participantId) return;
+                const key = participantId.toString();
+                participantIds.add(key);
+                if (!ownEntryIdsByParticipant.has(key)) {
+                    ownEntryIdsByParticipant.set(key, new Set());
+                }
+                ownEntryIdsByParticipant.get(key).add(entryId.toString());
+            };
 
             for (const registration of confirmedRegistrations) {
-                if (registration.participant) {
-                    participantIds.add(
-                        registration.participant.toString()
-                    );
-                }
-
-                if (registration.captain) {
-                    participantIds.add(
-                        registration.captain.toString()
-                    );
-                }
-
+                rememberParticipant(registration.participant, registration._id);
+                rememberParticipant(registration.captain, registration._id);
                 for (const member of registration.members || []) {
-                    if (member.participant) {
-                        participantIds.add(
-                            member.participant.toString()
-                        );
-                    }
+                    rememberParticipant(member.participant, registration._id);
                 }
             }
 
@@ -391,22 +495,58 @@ const scheduleEvent = async (req, res) => {
                             }
                         ]
                     })
-                        .select("event")
+                        // Participant ids are read only to map the clash
+                        // back to this event's own entries; they are
+                        // never returned to the organizer.
+                        .select("event participant captain members.participant")
                         .session(session);
 
-                const conflictingEventIds = new Set(
-                    conflictingRegistrations.map(registration =>
-                        registration.event.toString()
-                    )
-                );
+                const ownEntriesByOtherEvent = new Map();
+
+                for (const registration of conflictingRegistrations) {
+                    const otherIds = new Set();
+                    if (registration.participant) {
+                        otherIds.add(registration.participant.toString());
+                    }
+                    if (registration.captain) {
+                        otherIds.add(registration.captain.toString());
+                    }
+                    for (const member of registration.members || []) {
+                        if (member.participant) {
+                            otherIds.add(member.participant.toString());
+                        }
+                    }
+
+                    const ownEntryIds = new Set();
+                    for (const participantId of otherIds) {
+                        for (const entryId of
+                            ownEntryIdsByParticipant.get(participantId) || []) {
+                            ownEntryIds.add(entryId);
+                        }
+                    }
+
+                    if (ownEntryIds.size > 0) {
+                        const key = registration.event.toString();
+                        if (!ownEntriesByOtherEvent.has(key)) {
+                            ownEntriesByOtherEvent.set(key, new Set());
+                        }
+                        for (const entryId of ownEntryIds) {
+                            ownEntriesByOtherEvent.get(key).add(entryId);
+                        }
+                    }
+                }
 
                 for (const otherEvent of overlappingEvents) {
-                    if (
-                        conflictingEventIds.has(
-                            otherEvent._id.toString()
-                        )
-                    ) {
-                        addConflict(otherEvent, "Participant");
+                    const ownEntryIds =
+                        ownEntriesByOtherEvent.get(otherEvent._id.toString());
+                    if (ownEntryIds?.size > 0) {
+                        addConflict(otherEvent, "Participant", {
+                            type: "Participant",
+                            // This event's own confirmed entries that
+                            // clash; the other event's roster stays private.
+                            entryIds: [...ownEntryIds],
+                            affectedEntryCount: ownEntryIds.size
+                        });
                     }
                 }
             }
@@ -419,8 +559,50 @@ const scheduleEvent = async (req, res) => {
                 );
 
                 error.conflicts = [...conflicts.values()];
+                const currentVenue = event.venue
+                    ? await Venue.findById(event.venue).session(session)
+                    : null;
+                error.currentSchedule =
+                    currentScheduleSummary(event, currentVenue);
 
                 throw error;
+            }
+
+            // Resubmitting the identical allocation is a no-op: the
+            // version does not advance and no duplicate notifications
+            // are sent. (A retry carrying an obsolete version was
+            // already rejected above.)
+            const sameJudgeSet =
+                (event.assignedJudges || []).length === assignedJudges.length &&
+                (event.assignedJudges || []).every(id =>
+                    selectedJudgeIds.includes(id.toString())
+                );
+
+            const isIdenticalAllocation =
+                isRescheduling &&
+                event.festivalDay === festivalDay &&
+                event.venue?.toString() === venue._id.toString() &&
+                event.sessionStart?.getTime() === newSessionStart.getTime() &&
+                event.sessionEnd?.getTime() === newSessionEnd.getTime() &&
+                sameJudgeSet;
+
+            if (isIdenticalAllocation) {
+                responseData = {
+                    ...currentScheduleSummary(event, venue),
+                    venue: {
+                        id: venue._id,
+                        code: venue.code,
+                        name: venue.name,
+                        capacity: venue.capacity
+                    },
+                    assignedJudges: assignedJudges.map(judge => ({
+                        id: judge._id,
+                        name: judge.name
+                    })),
+                    notifiedParticipants: 0,
+                    unchanged: true
+                };
+                return;
             }
 
             // Preserve the old allocation for notification history.
@@ -513,8 +695,85 @@ const scheduleEvent = async (req, res) => {
                     { session }
                 );
             }
-    await settleWaitingLists(festival.festivalClock, session);
-    
+            // Waiting entries for this event before settlement, so any
+            // promoted by this allocation/move also receive the
+            // schedule notification (not only EntryPromoted).
+            const waitingBefore = await EventRegistration.find({
+                event: event._id,
+                status: "Waiting"
+            }).select("_id").session(session);
+
+            await settleWaitingLists(festival.festivalClock, session);
+
+            let promotedNotifications = 0;
+
+            if (waitingBefore.length > 0) {
+                const promoted = await EventRegistration.find({
+                    _id: { $in: waitingBefore.map(entry => entry._id) },
+                    status: "Confirmed"
+                }).session(session);
+
+                const promotedDocs = [];
+
+                for (const registration of promoted) {
+                    const recipients = new Set();
+                    if (registration.participant) {
+                        recipients.add(registration.participant.toString());
+                    }
+                    if (registration.captain) {
+                        recipients.add(registration.captain.toString());
+                    }
+                    for (const member of registration.members || []) {
+                        if (member.participant) {
+                            recipients.add(member.participant.toString());
+                        }
+                    }
+                    for (const recipientId of recipients) {
+                        promotedDocs.push({
+                            recipient: recipientId,
+                            actor: req.user._id,
+                            event: event._id,
+                            entry: registration._id,
+                            eventCode: event.code,
+                            teamName: registration.teamName,
+                            action: isRescheduling
+                                ? "EventRescheduled"
+                                : "EventScheduled",
+                            title: isRescheduling
+                                ? "Event schedule updated"
+                                : "Event scheduled",
+                            message: isRescheduling
+                                ? `${event.title} has been rescheduled. Please check your updated session details.`
+                                : `${event.title} has been scheduled. Please check your session details.`,
+                            details: {
+                                festivalDay,
+                                venueCode: venue.code,
+                                venueName: venue.name,
+                                sessionStart: newSessionStart,
+                                sessionEnd: newSessionEnd,
+                                previousSchedule,
+                                scheduleVersion: event.scheduleVersion,
+                                promotedFromWaitingList: true
+                            },
+                            occurredAt: festival.festivalClock,
+                            notificationKey:
+                                `${event._id}:${event.scheduleVersion}:${registration._id}:${recipientId}`
+                        });
+                    }
+                }
+
+                if (promotedDocs.length > 0) {
+                    await Notification.insertMany(promotedDocs, { session });
+                    promotedNotifications = promotedDocs.length;
+                }
+            }
+
+            // Allocations are tied to the festival dates; lock them.
+            if (!festival.datesLocked) {
+                festival.datesLocked = true;
+                await festival.save({ session });
+            }
+
             responseData = {
                 eventId: event._id,
                 eventCode: event.code,
@@ -534,13 +793,19 @@ const scheduleEvent = async (req, res) => {
                 })),
                 scheduleVersion: event.scheduleVersion,
                 isScheduled: event.isScheduled,
-                notifiedParticipants: notifications.length
+                requiredVenueSeats: requiredSeats,
+                capacity: event.capacity,
+                notifiedParticipants:
+                    notifications.length + promotedNotifications,
+                unchanged: false
             };
         });
 
         return res.status(200).json({
             success: true,
-            message: "Event scheduled successfully.",
+            message: responseData?.unchanged
+                ? "Event schedule is unchanged."
+                : "Event scheduled successfully.",
             schedule: responseData
         });
 
@@ -554,6 +819,9 @@ const scheduleEvent = async (req, res) => {
                 : "Failed to schedule event.",
             ...(error.conflicts
                 ? { conflicts: error.conflicts }
+                : {}),
+            ...(error.currentSchedule
+                ? { currentSchedule: error.currentSchedule }
                 : {})
         });
 

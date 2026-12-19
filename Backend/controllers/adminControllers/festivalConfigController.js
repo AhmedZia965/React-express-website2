@@ -1,5 +1,6 @@
 
 import Festival from "../../models/Festival.js";
+import Event from "../../models/Event.js";
 
 const getFestivalConfig = async (req, res) => {
     try {
@@ -114,11 +115,26 @@ const updateFestivalConfig = async (req, res) => {
                 dateParts(festival.startDate) !== startDay ||
                 dateParts(festival.endDate) !== endDay;
 
-            if (festival.datesLocked && datesChanged) {
-                return res.status(400).json({
-                    success: false,
-                    message: "Festival dates cannot be changed after the first event is published."
-                });
+            if (datesChanged) {
+                // Dates are fixed once locked, or once any event has
+                // been published or allocated against them; changing
+                // them would silently move every stored session.
+                // Renaming the festival remains allowed.
+                const dependentEvent = festival.datesLocked
+                    ? true
+                    : await Event.exists({
+                        $or: [
+                            { isScheduled: true },
+                            { isPublished: true, isCancelled: false }
+                        ]
+                    });
+
+                if (dependentEvent) {
+                    return res.status(409).json({
+                        success: false,
+                        message: "Festival dates cannot be changed after events have been published or scheduled."
+                    });
+                }
             }
 
             festival.name = name.trim();

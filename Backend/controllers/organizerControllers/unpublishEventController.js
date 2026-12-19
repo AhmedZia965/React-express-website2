@@ -1,6 +1,7 @@
 
 import Event from "../../models/Event.js";
 import Festival from "../../models/Festival.js";
+import Attendance from "../../models/Attendance.js";
 
 const unpublishEvent = async (req, res) => {
     try {
@@ -13,6 +14,13 @@ const unpublishEvent = async (req, res) => {
             return res.status(404).json({
                 success: false,
                 message: "Event not found or you do not own this event."
+            });
+        }
+
+        if (event.isCancelled) {
+            return res.status(409).json({
+                success: false,
+                message: "A cancelled event cannot be unpublished."
             });
         }
 
@@ -38,6 +46,14 @@ const unpublishEvent = async (req, res) => {
             return res.status(400).json({
                 success: false,
                 message: "An event cannot be unpublished after it opens."
+            });
+        }
+
+        const attendance = await Attendance.findOne({ event: event._id });
+        if (attendance) {
+            return res.status(409).json({
+                success: false,
+                message: "Attendance has been opened; this event can no longer be unpublished."
             });
         }
 

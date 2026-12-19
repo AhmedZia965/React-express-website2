@@ -49,13 +49,15 @@ function ScheduleEvent() {
     const [messageType, setMessageType] = useState('');
     const [conflicts, setConflicts] = useState([]);
 
-    const fetchSchedulingData = useCallback(async () => {
+    const fetchSchedulingData = useCallback(async ({ silent = false } = {}) => {
         try {
-            setLoading(true);
-            setConflicts([]);
+            if (!silent) {
+                setLoading(true);
+                setConflicts([]);
+            }
 
             const [optionsResponse, scheduleResponse] = await Promise.all([
-                getSchedulingOptions(),
+                getSchedulingOptions(eventId),
                 getEventSchedule(eventId)
             ]);
 
@@ -101,7 +103,7 @@ function ScheduleEvent() {
             setMessageType('error');
 
         } finally {
-            setLoading(false);
+            if (!silent) setLoading(false);
         }
     }, [eventId]);
 
@@ -133,6 +135,19 @@ function ScheduleEvent() {
 
         if (!venueId) {
             setMessage('Please select a venue.');
+            setMessageType('error');
+            return;
+        }
+
+        const selectedVenue = venues.find(venue => venue._id === venueId);
+        if (
+            selectedVenue &&
+            schedule.requiredVenueSeats &&
+            selectedVenue.capacity < schedule.requiredVenueSeats
+        ) {
+            setMessage(
+                `This event requires ${schedule.requiredVenueSeats} seats, but ${selectedVenue.code} has only ${selectedVenue.capacity}.`
+            );
             setMessageType('error');
             return;
         }
@@ -200,6 +215,13 @@ function ScheduleEvent() {
             setMessageType('error');
 
             setConflicts(errorData?.conflicts || []);
+
+            // Stale version or conflict: reload the allocation that
+            // remains in force so the form shows current truth.
+            if (error.response?.status === 409) {
+                await fetchSchedulingData({ silent: true });
+                setConflicts(errorData?.conflicts || []);
+            }
 
         } finally {
             setSaving(false);
@@ -287,6 +309,18 @@ function ScheduleEvent() {
                                     {conflict.conflictTypes.join(', ')}
                                 </p>
 
+                                {(conflict.affectedRecords || []).map((record, index) => (
+                                    <p key={index}>
+                                        Affected:{' '}
+                                        {record.type === 'Venue' &&
+                                            `venue ${record.venue.code} — ${record.venue.name}`}
+                                        {record.type === 'Judge' &&
+                                            `judge ${record.judge.name}`}
+                                        {record.type === 'Participant' &&
+                                            `${record.affectedEntryCount} of your confirmed entr${record.affectedEntryCount === 1 ? 'y' : 'ies'} (${record.entryIds.join(', ')})`}
+                                    </p>
+                                ))}
+
                                 <p>
                                     Start:{' '}
                                     {new Date(
@@ -331,10 +365,39 @@ function ScheduleEvent() {
 
                             <p>
                                 <strong>Current Status:</strong>{' '}
-                                {schedule.isScheduled
-                                    ? 'Scheduled'
-                                    : 'Unscheduled'}
+                                {schedule.isCancelled
+                                    ? 'Cancelled'
+                                    : schedule.isScheduled
+                                        ? 'Scheduled'
+                                        : 'Unscheduled'}
                             </p>
+
+                            <p>
+                                <strong>Advertised capacity:</strong>{' '}
+                                {schedule.capacity} {schedule.capacityUnit || ''}
+                                {' '}— requires{' '}
+                                <strong>{schedule.requiredVenueSeats} venue seats</strong>
+                                {schedule.format === 'Competition'
+                                    ? ' (4 per team)'
+                                    : ' (1 per place)'}
+                            </p>
+
+                            {schedule.isScheduled && (
+                                <p>
+                                    <strong>Current allocation:</strong>{' '}
+                                    Day {schedule.festivalDay},{' '}
+                                    {schedule.venue?.code} — {schedule.venue?.name},{' '}
+                                    {getPKTTime(schedule.sessionStart)}–
+                                    {getPKTTime(schedule.sessionEnd)} PKT
+                                    {' '}(version {schedule.scheduleVersion})
+                                </p>
+                            )}
+
+                            {schedule.canSchedule === false && (
+                                <p className="schedule-hint">
+                                    {schedule.cannotScheduleReason}
+                                </p>
+                            )}
                         </div>
 
                         <form onSubmit={handleSchedule}>
@@ -384,6 +447,10 @@ function ScheduleEvent() {
                                             >
                                                 {venue.code} - {venue.name}
                                                 {' '}({venue.capacity} seats)
+                                                {schedule.requiredVenueSeats &&
+                                                    venue.capacity < schedule.requiredVenueSeats
+                                                    ? ` — too small, needs ${schedule.requiredVenueSeats}`
+                                                    : ''}
                                             </option>
                                         ))}
                                     </select>
@@ -391,6 +458,15 @@ function ScheduleEvent() {
                                     {venues.length === 0 && (
                                         <span className="schedule-hint">
                                             No venues are available.
+                                        </span>
+                                    )}
+
+                                    {venueId && schedule.requiredVenueSeats &&
+                                        venues.find(venue => venue._id === venueId)?.capacity <
+                                            schedule.requiredVenueSeats && (
+                                        <span className="schedule-hint">
+                                            Selected venue is too small: this event
+                                            requires {schedule.requiredVenueSeats} seats.
                                         </span>
                                     )}
                                 </div>
@@ -555,7 +631,11 @@ function ScheduleEvent() {
                                     className="schedule-submit-button"
                                     disabled={
                                         saving ||
+                                        schedule.canSchedule === false ||
                                         venues.length === 0 ||
+                                        (venueId && schedule.requiredVenueSeats &&
+                                            venues.find(venue => venue._id === venueId)?.capacity <
+                                                schedule.requiredVenueSeats) ||
                                         (
                                             schedule.format === 'Competition' &&
                                             judges.length < 3

@@ -136,9 +136,10 @@ export const getHomeData = async () => {
 };
 
 // Get Scheduling Options (Venues and Judges)
-export const getSchedulingOptions = async () => {
+// Passing eventId adds required-seat suitability for each venue.
+export const getSchedulingOptions = async (eventId) => {
     const response = await axios.get(
-        `${BASE_URL}/organizer/events/scheduling-options`,
+        `${BASE_URL}/organizer/events/scheduling-options${eventId ? `?eventId=${eventId}` : ''}`,
         {
             headers: {
                 Authorization: `Bearer ${getToken()}`

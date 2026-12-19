@@ -25,6 +25,13 @@ const publishEvent = async (req, res) => {
             });
         }
 
+        if (event.isCancelled) {
+            return res.status(409).json({
+                success: false,
+                message: "A cancelled event cannot be published."
+            });
+        }
+
         if (event.isPublished) {
             return res.status(400).json({
                 success: false,
@@ -80,6 +87,12 @@ const publishEvent = async (req, res) => {
         event.isPublished = true;
 
         await event.save();
+
+        // Festival dates are fixed once events are published against them.
+        if (!festival.datesLocked) {
+            festival.datesLocked = true;
+            await festival.save();
+        }
 
         return res.status(200).json({
             success: true,

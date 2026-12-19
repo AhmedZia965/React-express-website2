@@ -120,6 +120,73 @@ with `409` and `affectedEvents`.
 Workshop registration, team creation and team-entry submission reject
 cancelled events. All other registration behaviour is unchanged.
 
+## Section 3 — Event scheduling (Organizer only)
+
+The organizer assigns each owned event to one venue on one of the three
+festival days. Sessions start and end on the hour or half hour between
+09:00 and 18:00 Pakistan time and must have positive duration. An event
+may move but can never revert to unscheduled (there is no unschedule
+operation, and null allocation fields are rejected). Back-to-back sessions
+are permitted: overlap uses `[start, end)` intervals.
+
+Required venue seats: workshop = advertised participant places;
+competition = 4 seats per team it can admit, regardless of enrolment.
+Scheduled competitions require exactly three distinct judges; workshops
+require none.
+
+Draft (unpublished) events may still be allocated, preserving the existing
+organizer workflow; the allocation only becomes public when the event is
+published, and a published event awaiting allocation remains registrable
+as unscheduled. Cancelled events cannot be scheduled or published, and
+once attendance has been opened (or finalized) the allocation is frozen.
+
+### `GET /api/organizer/events/scheduling-options`
+Venues and judges, plus festival info. Optional `?eventId=<id>` (must be
+an event the caller owns) adds `event` (capacity, unit,
+`requiredVenueSeats`, schedule version) and per-venue
+`requiredVenueSeats`, `meetsCapacity` and `headroomSeats` so the UI can
+warn about too-small venues; the server re-checks on save.
+
+### `GET /api/organizer/events/:id/schedule`
+Current allocation for an owned event: original fields (`eventId`,
+`eventCode`, `eventTitle`, `format`, `isScheduled`, `festivalDay`,
+`venue`, `sessionStart`, `sessionEnd`, `assignedJudges`,
+`scheduleVersion`) plus `capacity`, `capacityUnit`,
+`requiredVenueSeats`, `isPublished`, `isCancelled`, `attendanceOpened`,
+`attendanceFinalized`, `canSchedule` and `cannotScheduleReason`.
+Invalid ids return `400`; events owned by someone else return `404`.
+
+### `PUT /api/organizer/events/:id/schedule`
+Body: `{ festivalDay (1-3), venueId, sessionStart ("HH:MM"),
+sessionEnd ("HH:MM"), expectedScheduleVersion, judgeIds }`.
+Session times are Pakistan time on the selected festival day.
+
+- First allocation and every successful move notify all confirmed
+  participants of the event, including anyone promoted from the waiting
+  list by that allocation/move.
+- Resubmitting the identical allocation with the current version is a
+  no-op (`schedule.unchanged: true`): the version does not advance and
+  no duplicate notifications are sent.
+- A request based on an obsolete `expectedScheduleVersion` is rejected
+  with `409`, even if the requested time is free. The response includes
+  `currentSchedule`, the allocation still in force.
+- Venue, confirmed-participant and assigned-judge overlaps are rejected
+  with `409` and `conflicts[]`: conflicting event code/title/day/session,
+  `conflictTypes`, and `affectedRecords` identifying the venue, the
+  judge(s), or this event's own confirmed entry ids that clash. Another
+  event's private roster (names, emails, entry details) is never exposed.
+  A rejected move leaves the original programme intact.
+- Simultaneous incompatible reservations are serialized transactionally;
+  only one can succeed.
+- Success returns `schedule` with venue, session, judges,
+  `scheduleVersion`, `requiredVenueSeats`, `notifiedParticipants` and
+  `unchanged`.
+
+Festival dates (`PUT /api/festival/config`, Admin) cannot be changed once
+events have been published or scheduled against them (`409`); renaming
+the festival remains allowed. Publishing an event or allocating a session
+locks the dates.
+
 ## Regression baseline and intentional behaviour changes
 
 Baseline: original `main` at `49b1d32`. No backend route, frontend route,
@@ -138,3 +205,9 @@ Intentional changes required by the spec:
 - Venue capacity cannot be set below existing allocations' required seats,
   even when the new value is an increase over a too-small current capacity.
 - Register buttons only appear while registration is actually open.
+- Section 3: cancelled events cannot be scheduled/published/unpublished;
+  scheduling is frozen once attendance opens; identical schedule
+  resubmission is a no-op instead of a version bump plus duplicate
+  notifications; festival dates lock after publication/allocation;
+  invalid event ids return `400` instead of `500`. Existing scheduling
+  routes, fields and the draft-allocation workflow are preserved.
