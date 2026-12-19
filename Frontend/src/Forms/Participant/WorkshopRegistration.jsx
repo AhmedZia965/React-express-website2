@@ -46,7 +46,7 @@ function WorkshopRegistration({ event, onRegistrationSuccess }) {
             console.log('Workshop event ID:', event?._id);
 
             const response = await registerForEvent({
-                eventId: event._id
+                eventId: event.id
             });
 
             if (!response.success) {
