@@ -53,7 +53,13 @@ const formatTime = (value) =>
           })
         : '';
 
-function TeamEvaluationForm({ eventId, team, canEvaluate, onChanged }) {
+function TeamEvaluationForm({
+    eventId,
+    team,
+    canEvaluate,
+    resultsLocked,
+    onChanged
+}) {
     const evaluation = team.evaluation || {};
     const initial = evaluation.draftScores || evaluation.submittedScores || {};
     const [message, setMessage] = useState('');
@@ -161,7 +167,10 @@ function TeamEvaluationForm({ eventId, team, canEvaluate, onChanged }) {
         }
     };
 
-    const locked = !canEvaluate || evaluation.isLocked;
+    const locked = !canEvaluate || evaluation.isLocked || resultsLocked;
+    const lockedByPublication = Boolean(
+        evaluation.isLocked || resultsLocked
+    );
 
     return (
         <article className="judge-team-card">
@@ -187,8 +196,16 @@ function TeamEvaluationForm({ eventId, team, canEvaluate, onChanged }) {
                     Submitted {formatDateTime(evaluation.submittedAt)} —
                     Design {evaluation.submittedScores.design}, Execution{' '}
                     {evaluation.submittedScores.execution}, Impact{' '}
-                    {evaluation.submittedScores.impact}. You may revise
-                    until results are published.
+                    {evaluation.submittedScores.impact}.{' '}
+                    {lockedByPublication
+                        ? 'Evaluations are locked now that results are published.'
+                        : 'You may revise until results are published.'}
+                </p>
+            )}
+            {lockedByPublication && (
+                <p className="judge-locked-note" role="status">
+                    🔒 Evaluations locked — results have been published,
+                    so drafts, submissions and revisions are disabled.
                 </p>
             )}
             {evaluation.draftScores && (
@@ -300,6 +317,11 @@ function JudgeCompetition() {
         load();
     }, [load]);
 
+    const resultsLocked = Boolean(
+        competition?.evaluationsLocked || competition?.resultsPublished
+    );
+    const resultsVersion = competition?.resultsVersion;
+
     return (
         <>
             <Navbar />
@@ -333,8 +355,38 @@ function JudgeCompetition() {
                                     eligible teams submitted (
                                     {competition.progress.percentComplete}%).
                                 </p>
-                                {!competition.canEvaluate && (
-                                    <p>{competition.canEvaluateReason}</p>
+                                {!competition.canEvaluate &&
+                                    !resultsLocked && (
+                                        <p>
+                                            {competition.canEvaluateReason}
+                                        </p>
+                                    )}
+                                {resultsLocked && (
+                                    <div
+                                        className="judge-results-locked"
+                                        role="status"
+                                    >
+                                        <p>
+                                            🔒 Results published
+                                            {resultsVersion
+                                                ? ` (version ${resultsVersion})`
+                                                : ''}{' '}
+                                            — evaluations are locked.
+                                            Drafts, submissions and
+                                            revisions are disabled; your
+                                            submitted scores and version
+                                            history remain visible to you.
+                                        </p>
+                                        <Link
+                                            to={`/results?eventId=${eventId}${
+                                                resultsVersion
+                                                    ? `&version=${resultsVersion}`
+                                                    : ''
+                                            }`}
+                                        >
+                                            View Public Results
+                                        </Link>
+                                    </div>
                                 )}
                             </div>
                             <div className="judge-welcome-icon">⚖️</div>
@@ -344,9 +396,10 @@ function JudgeCompetition() {
                             <div className="judge-section-heading">
                                 <h2>Eligible teams</h2>
                                 <p>
-                                    Scores are whole numbers from 0 to 100.
-                                    Drafts and unpublished submissions are
-                                    private to you.
+                                    Scores are whole numbers from 0 to 100.{' '}
+                                    {resultsLocked
+                                        ? 'Results are published and evaluations are locked; your individual scores stay private to you.'
+                                        : 'Drafts and unpublished submissions are private to you.'}
                                 </p>
                             </div>
                             {competition.eligibleTeams.length === 0 ? (
@@ -365,8 +418,10 @@ function JudgeCompetition() {
                                         eventId={eventId}
                                         team={team}
                                         canEvaluate={
-                                            competition.canEvaluate
+                                            competition.canEvaluate &&
+                                            !resultsLocked
                                         }
+                                        resultsLocked={resultsLocked}
                                         onChanged={load}
                                     />
                                 ))

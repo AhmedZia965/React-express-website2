@@ -599,6 +599,103 @@ Assigned judges, `assignmentsFixed`, eligible/excluded counts,
 `expectedSubmissions`, `submittedSubmissions`, per-team submitted counts and
 `readyForPublication`. Contains no scores.
 
+## Section 9 — Competition results and rankings
+
+Results are published by the owning organizer once a competition is
+published, scheduled, not cancelled, attendance is final, at least one
+team qualified, exactly three judges are assigned, and every qualified
+team has submitted evaluations from all three judges. Publication
+computes each qualified team's criterion averages from the three judges'
+submitted scores and a weighted total — Design 20%, Execution 45%,
+Impact 35% — using exact rational arithmetic (no floating point, no
+intermediate rounding). Averages and totals are displayed to two decimal
+places, rounding halves up. Teams are ranked by unrounded weighted
+total descending, then unrounded Execution average descending, then
+earlier submission order; ranks are consecutive (1, 2, 3, ...) and never
+shared. Teams excluded at attendance finalization are listed with their
+exclusion reason and qualification counts and receive no rank.
+
+Each publication is an immutable, versioned record (version 1 is the
+initial publication; a successful appeal in Section 10 will create the
+next version rather than editing history). Earlier versions stay
+retrievable with `?version=N`. Publishing locks all of the competition's
+evaluations (drafts, submissions and revisions then return
+`409 EVALUATION_LOCKED`), notifies every member of each qualified team
+exactly once (`ResultsPublished`), and writes an audit record containing
+the actor, festival time and version but never scores. Repeating or
+racing the publish request returns the existing publication with
+`200` and `idempotentReplay: true` (the first publish returns `201`),
+with no duplicate version, notifications or audit record.
+
+Privacy: before publication, public and participant result reads return
+`404 RESULTS_NOT_PUBLISHED` and expose no scores, averages or rankings;
+organizers only ever see readiness blockers and missing-evaluation
+counts. Published public results contain team names, ranks, criterion
+averages and totals as two-decimal strings, plus excluded teams' reason
+and counts — never rosters, emails or individual judge scores.
+Participants only see their own team's outcome.
+
+### `POST /api/organizer/events/:id/results/publish` (Organizer only, owner)
+
+Publishes version 1 (`201`, or `200` idempotent replay). Foreign events
+return `404`. Workshops, cancelled/unpublished/unscheduled events,
+non-final attendance, no qualified teams, a panel other than three
+judges, or missing evaluations return `409` with `blockers` (stable
+`code` + `message`) and `readiness`, whose `missingEvaluations` entries
+are counts only (`registrationId`, `teamName`, `submittedCount`,
+`requiredCount`, `missingCount`). Response: `{ success,
+idempotentReplay, result, results }` where `result` is the published
+version (see public DTO below) and `results` is the publication state
+plus readiness.
+
+### `GET /api/organizer/events/:id/results` (Organizer only, owner)
+
+`{ success, result, results }`: `results` carries `resultsPublished`,
+`currentVersion`, `firstPublishedAt`, `publishedAt`,
+`availableVersions`, `readiness`, `current` (the current published
+version or `null`) and `versions` (per-version summaries).
+
+### `GET /api/organizer/events/:id/evaluation-progress` (existing)
+
+Additively gains `progress.results` with the same publication state and
+readiness; all existing fields are preserved and still contain no scores.
+
+### `GET /api/events/results/competitions` (public)
+
+Only competitions with published results: `eventId`, `eventCode`,
+`eventTitle`, `currentVersion`, `firstPublishedAt`, `publishedAt`,
+`availableVersions`, ranked/excluded counts and the current `winner`.
+
+### `GET /api/events/:id/results?version=N` (public)
+
+Current published version by default, or version `N`. `result` contains
+event identity, `version`, `currentVersion`, `isCurrentVersion`,
+`firstPublishedAt`, `publishedAt`, `source`, `availableVersions`,
+`rankings` (`rank`, `registrationId`, `teamName`, `criterionAverages`
+`{ design, execution, impact }` and `totalScore`, all two-decimal
+strings) and `excludedTeams` (`registrationId`, `teamName`,
+`exclusionReason`, `presentCount`, `requiredPresentCount`,
+`submittedRosterSize`, `captainPresent`). Unpublished:
+`404 RESULTS_NOT_PUBLISHED`; malformed version: `400 INVALID_VERSION`;
+unknown version: `404 RESULT_VERSION_NOT_FOUND`.
+
+### `GET /api/participant/results` (Participant only)
+
+The caller's own current-version outcomes, one per competition whose
+submitted roster they were on: `status` (`Ranked`/`Excluded`), own
+`rank`, `criterionAverages` and `totalScore`, or the exclusion reason
+and qualification counts.
+
+### `GET /api/participant/registrations/:registrationId/result?version=N`
+
+The caller's own outcome for one registration (submitted-roster members
+only; non-members get `404 RESULT_NOT_FOUND`). Before publication a
+member gets `404 RESULTS_NOT_PUBLISHED` with no scores. Version handling
+matches the public endpoint.
+
+Judge competition summary/detail responses additively gain
+`resultsPublished`, `resultsVersion` and `evaluationsLocked`.
+
 ## Regression baseline and intentional behaviour changes
 
 Baseline: original `main` at `49b1d32`. No backend route, frontend route,

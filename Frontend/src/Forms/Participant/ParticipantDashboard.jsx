@@ -142,6 +142,30 @@ function ParticipantDashboard() {
                             </Link>
                         </div>
 
+                        {/* COMPETITION RESULTS CARD */}
+
+                        <div className="participant-card">
+                            <div className="participant-card-icon">
+                                🏆
+                            </div>
+
+                            <h3>Competition Results</h3>
+
+                            <p>
+                                See your team&apos;s published rank and
+                                scores in My Schedule, and browse the
+                                public rankings for every competition.
+                            </p>
+
+                            <Link to="/participant/schedule">
+                                View My Results →
+                            </Link>
+
+                            <Link to="/results">
+                                Public Results →
+                            </Link>
+                        </div>
+
                         {/* MY INVOICES CARD */}
 
                         <div className="participant-card">

@@ -273,3 +273,33 @@ export const getEvaluationProgress = async (eventId) => {
 
     return response.data;
 };
+
+// Get Organizer Results Readiness / Published Versions
+export const getEventResults = async (eventId) => {
+    const response = await axios.get(
+        `${BASE_URL}/organizer/events/${eventId}/results`,
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};
+
+// Publish Competition Results (locks evaluations; a repeat publish
+// replays idempotently instead of creating a duplicate)
+export const publishEventResults = async (eventId) => {
+    const response = await axios.post(
+        `${BASE_URL}/organizer/events/${eventId}/results/publish`,
+        {},
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};

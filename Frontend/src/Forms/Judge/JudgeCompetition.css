@@ -131,3 +131,50 @@
         flex-direction: column;
     }
 }
+
+/* RESULTS PUBLISHED / EVALUATIONS LOCKED */
+
+.judge-results-locked {
+    margin-top: 18px;
+    padding: 16px 18px;
+    border: 1px solid var(--accent-primary);
+    border-radius: 12px;
+    background: var(--bg-secondary);
+}
+
+.judge-results-locked p {
+    margin: 0 0 12px;
+    color: var(--text-primary);
+}
+
+.judge-results-locked a {
+    color: var(--accent-light);
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.judge-results-locked a:hover {
+    text-decoration: underline;
+}
+
+.judge-results-locked a:focus-visible {
+    outline: 2px solid var(--accent-primary);
+    outline-offset: 2px;
+}
+
+.judge-locked-note {
+    padding: 12px 14px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    font-size: 14px;
+    line-height: 1.6;
+}
+
+.judge-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 16px;
+}

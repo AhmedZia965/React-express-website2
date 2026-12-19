@@ -260,6 +260,31 @@ export const submitInvoicePayment = async (invoiceId, paymentData) => {
 // response also carries the grouped `schedule` object when available.
 export const getMySchedule = getMyRegistrations;
 
+// Get My Published Competition Results (own teams only)
+export const getMyResults = async () => {
+    const response = await axios.get(
+        `${BASE_URL}/participant/results`,
+        getAuthConfig()
+    );
+
+    return response.data;
+};
+
+// Get My Result For One Registration, optionally at a published version
+export const getMyRegistrationResult = async (registrationId, version) => {
+    const response = await axios.get(
+        `${BASE_URL}/participant/registrations/${registrationId}/result`,
+        {
+            ...getAuthConfig(),
+            ...(version !== undefined && version !== null && version !== ''
+                ? { params: { version } }
+                : {})
+        }
+    );
+
+    return response.data;
+};
+
 // Extract the server's own reason from an axios error or a response payload,
 // tolerating the different shapes the API may use
 // ({ message }, { error }, { reason }, { errors: [...] }, { details }).

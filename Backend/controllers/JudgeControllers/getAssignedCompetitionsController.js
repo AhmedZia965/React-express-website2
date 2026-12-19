@@ -1,6 +1,7 @@
 import Event from "../../models/Event.js";
 import Attendance from "../../models/Attendance.js";
 import Evaluation from "../../models/Evaluation.js";
+import CompetitionResult from "../../models/CompetitionResult.js";
 import {
     competitionSummary,
     idString,
@@ -19,10 +20,24 @@ const getAssignedCompetitions = async (req, res) => {
             .sort({ festivalDay: 1, sessionStart: 1, code: 1 });
 
         const eventIds = events.map((event) => event._id);
-        const [attendances, ownEvaluations] = await Promise.all([
-            Attendance.find({ event: { $in: eventIds } }),
-            Evaluation.find({ event: { $in: eventIds }, judge: req.user._id })
-        ]);
+        const [attendances, ownEvaluations, publishedResults] =
+            await Promise.all([
+                Attendance.find({ event: { $in: eventIds } }),
+                Evaluation.find({
+                    event: { $in: eventIds },
+                    judge: req.user._id
+                }),
+                CompetitionResult.find({ event: { $in: eventIds } })
+                    .select("event version")
+                    .sort({ version: 1 })
+            ]);
+        const publicationByEvent = new Map();
+        for (const result of publishedResults) {
+            publicationByEvent.set(idString(result.event), {
+                resultsPublished: true,
+                currentVersion: result.version
+            });
+        }
         const attendanceByEvent = new Map(
             attendances.map((attendance) => [
                 idString(attendance.event),
@@ -37,7 +52,8 @@ const getAssignedCompetitions = async (req, res) => {
                 ownEvaluations.filter(
                     (evaluation) =>
                         idString(evaluation.event) === idString(event)
-                )
+                ),
+                publicationByEvent.get(idString(event)) || null
             )
         );
 

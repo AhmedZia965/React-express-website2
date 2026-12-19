@@ -613,6 +613,15 @@ function ManageEvents() {
                                         >
                                             Withdraw Entry
                                         </Link>
+
+                                        {event.format === 'Competition' && (
+                                            <Link
+                                                to={`/results?eventId=${event._id}`}
+                                                className="schedule-event-button"
+                                            >
+                                                Public Results
+                                            </Link>
+                                        )}
                                         </>
                                         )}
 

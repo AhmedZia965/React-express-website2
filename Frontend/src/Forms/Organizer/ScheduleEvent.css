@@ -332,3 +332,113 @@
         width: 100%;
     }
 }
+
+/* COMPETITION RESULTS PUBLICATION */
+
+.schedule-results-panel {
+    margin-bottom: 30px;
+    padding: 22px;
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    background: var(--bg-card);
+}
+
+.schedule-results-panel h3 {
+    margin: 0 0 14px;
+    color: var(--text-primary);
+    font-size: 19px;
+}
+
+.schedule-results-panel h4 {
+    margin: 0 0 10px;
+    color: var(--text-primary);
+    font-size: 15px;
+}
+
+.schedule-results-panel p {
+    margin: 8px 0;
+    color: var(--text-secondary);
+    font-size: 14px;
+    line-height: 1.6;
+}
+
+.schedule-results-panel p strong {
+    color: var(--text-primary);
+}
+
+.schedule-results-blockers,
+.schedule-results-missing,
+.schedule-results-versions {
+    margin-top: 18px;
+    padding: 16px 18px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: var(--bg-secondary);
+}
+
+.schedule-results-blockers ul,
+.schedule-results-missing ul,
+.schedule-results-versions ul {
+    margin: 0;
+    padding-left: 20px;
+    color: var(--text-secondary);
+    font-size: 14px;
+    line-height: 1.7;
+}
+
+.schedule-results-missing li strong {
+    color: var(--text-primary);
+}
+
+.schedule-results-versions a {
+    color: var(--accent-light);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.schedule-results-versions a:hover {
+    text-decoration: underline;
+}
+
+.schedule-results-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+    margin-top: 22px;
+}
+
+.schedule-results-public-link {
+    padding: 11px 18px;
+    border: 1px solid var(--border-color);
+    border-radius: 7px;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.schedule-results-public-link:hover {
+    border-color: var(--accent-primary);
+    color: var(--accent-light);
+}
+
+.schedule-results-actions button:focus-visible,
+.schedule-results-public-link:focus-visible,
+.schedule-results-versions a:focus-visible {
+    outline: 2px solid var(--accent-primary);
+    outline-offset: 2px;
+}
+
+@media (max-width: 650px) {
+    .schedule-results-panel {
+        padding: 18px 16px;
+    }
+
+    .schedule-results-actions {
+        flex-direction: column;
+        align-items: stretch;
+        text-align: center;
+    }
+}

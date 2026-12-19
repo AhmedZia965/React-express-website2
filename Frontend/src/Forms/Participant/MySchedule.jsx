@@ -7,6 +7,7 @@ import Footer from '../LandingPage/Footer';
 import { useAuth } from '../../Context/AuthContext';
 import {
     getMyRegistrations,
+    getMyResults,
     getPublicFestival
 } from '../../Services/ParticipantApi/participantService';
 
@@ -14,6 +15,29 @@ import './MySchedule.css';
 
 const normalize = (value) =>
     String(value || '').toLowerCase().replace(/[^a-z]/g, '');
+
+// Published scores arrive as two-decimal strings; show them as published.
+const formatResultScore = (value) => {
+    if (value === null || value === undefined || value === '') return '—';
+
+    return typeof value === 'number' ? value.toFixed(2) : String(value);
+};
+
+// A participant result carries its competition either nested
+// (event / competition) or as flat fields; accept both shapes.
+const resultCompetitionOf = (result) =>
+    result?.event || result?.competition || {};
+
+const resultEventIdOf = (result) => {
+    const competition = resultCompetitionOf(result);
+    const eventId =
+        competition._id ||
+        competition.id ||
+        result?.eventId ||
+        result?.competitionId;
+
+    return typeof eventId === 'string' ? eventId : '';
+};
 
 const OTHER_STATUSES = [
     'withdrawn',
@@ -579,6 +603,7 @@ function MySchedule() {
     const { user } = useAuth();
     const [scheduleData, setScheduleData] = useState(null);
     const [festivalStartDate, setFestivalStartDate] = useState('');
+    const [myResults, setMyResults] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
 
@@ -587,15 +612,23 @@ function MySchedule() {
             setLoading(true);
             setError('');
 
-            const [registrationResponse, festivalResponse] =
+            // Results are best-effort: a failure there must never
+            // take the schedule itself down with it.
+            const [registrationResponse, festivalResponse, resultsResponse] =
                 await Promise.all([
                     getMyRegistrations(),
-                    getPublicFestival()
+                    getPublicFestival(),
+                    getMyResults().catch(() => null)
                 ]);
 
             setScheduleData(registrationResponse || {});
             setFestivalStartDate(
                 festivalResponse.festival?.startDate || ''
+            );
+            setMyResults(
+                Array.isArray(resultsResponse)
+                    ? resultsResponse
+                    : resultsResponse?.results || []
             );
 
         } catch (err) {
@@ -875,6 +908,156 @@ function MySchedule() {
         </section>
     );
 
+    // Own published competition results only; rendered solely when the
+    // participant actually has one, so the schedule is unchanged
+    // before anything is published.
+    const renderMyResults = () => {
+        if (myResults.length === 0) return null;
+
+        return (
+            <section className="participant-schedule-section">
+                <h2>My Competition Results ({myResults.length})</h2>
+
+                <p>
+                    Your team&apos;s published rank, criterion averages and
+                    total score, or the reason your team was excluded.
+                </p>
+
+                {myResults.map((result) => {
+                    const competition = resultCompetitionOf(result);
+                    const eventId = resultEventIdOf(result);
+                    const excluded = Boolean(
+                        normalize(result.status) === 'excluded' ||
+                        result.exclusionReason ||
+                        normalize(result.eligibilityStatus) ===
+                            'excluded' ||
+                        result.rank === null ||
+                        result.rank === undefined
+                    );
+                    const publicResultsPath = eventId
+                        ? `/results?eventId=${eventId}${
+                              result.version
+                                  ? `&version=${result.version}`
+                                  : ''
+                          }`
+                        : '/results';
+
+                    return (
+                        <article
+                            className="participant-schedule-card"
+                            key={
+                                result.registrationId ||
+                                `${eventId}-${result.teamName || ''}`
+                            }
+                        >
+                            <div className="participant-schedule-card-main">
+                                <div>
+                                    <span className="participant-schedule-event-code">
+                                        {competition.code ||
+                                            result.eventCode ||
+                                            'Competition'}
+                                    </span>
+
+                                    <h3>
+                                        {competition.title ||
+                                            result.eventTitle ||
+                                            result.title ||
+                                            'Competition'}
+                                    </h3>
+
+                                    <p>
+                                        {result.teamName || 'Your team'}
+                                        {result.version
+                                            ? ` • Published version ${result.version}`
+                                            : ''}
+                                    </p>
+                                </div>
+
+                                <span
+                                    className={`participant-schedule-status ${
+                                        excluded ? 'other' : 'confirmed'
+                                    }`}
+                                >
+                                    {excluded
+                                        ? 'Excluded'
+                                        : `Rank ${result.rank}`}
+                                </span>
+                            </div>
+
+                            {excluded ? (
+                                <p className="participant-schedule-note participant-result-exclusion">
+                                    {result.exclusionReason ||
+                                        'Your team was excluded from the published rankings.'}
+                                </p>
+                            ) : (
+                                <div className="participant-schedule-details participant-result-details">
+                                    <div>
+                                        <span>Rank</span>
+                                        <strong>{result.rank}</strong>
+                                    </div>
+
+                                    <div>
+                                        <span>Design Average</span>
+                                        <strong>
+                                            {formatResultScore(
+                                                result.criterionAverages
+                                                    ?.design
+                                            )}
+                                        </strong>
+                                    </div>
+
+                                    <div>
+                                        <span>Execution Average</span>
+                                        <strong>
+                                            {formatResultScore(
+                                                result.criterionAverages
+                                                    ?.execution
+                                            )}
+                                        </strong>
+                                    </div>
+
+                                    <div>
+                                        <span>Impact Average</span>
+                                        <strong>
+                                            {formatResultScore(
+                                                result.criterionAverages
+                                                    ?.impact
+                                            )}
+                                        </strong>
+                                    </div>
+
+                                    <div>
+                                        <span>Total Score</span>
+                                        <strong>
+                                            {formatResultScore(
+                                                result.totalScore
+                                            )}
+                                        </strong>
+                                    </div>
+                                </div>
+                            )}
+
+                            <div className="participant-schedule-card-actions">
+                                <Link to={publicResultsPath}>
+                                    View Public Results
+                                    {result.version
+                                        ? ` (version ${result.version})`
+                                        : ''}
+                                </Link>
+
+                                {eventId && (
+                                    <Link to={`/events/${eventId}`}>
+                                        View Event
+                                    </Link>
+                                )}
+                            </div>
+                        </article>
+                    );
+                })}
+            </section>
+        );
+    };
+
     return (
         <>
             <Navbar />
@@ -956,6 +1139,8 @@ function MySchedule() {
                                 confirmed allowance until they are promoted.
                             </p>
                         </section>
+
+                        {renderMyResults()}
 
                         {renderSection(
                             'Confirmed Sessions',

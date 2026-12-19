@@ -104,6 +104,16 @@ function Navbar() {
                 Events
               </NavLink>
 
+              <NavLink
+                to="/results"
+                onClick={closeMenu}
+                className={({ isActive }) =>
+                  isActive ? 'nav-link active' : 'nav-link'
+                }
+              >
+                Results
+              </NavLink>
+
               {/* Role-Based Navigation */}
               {isAuthenticated && getRoleLinks().map((item) => (
                 <NavLink

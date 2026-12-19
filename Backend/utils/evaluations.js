@@ -4,6 +4,7 @@ import Event from "../models/Event.js";
 import Attendance from "../models/Attendance.js";
 import Evaluation from "../models/Evaluation.js";
 import Festival from "../models/Festival.js";
+import CompetitionResult from "../models/CompetitionResult.js";
 import { evaluateQualification } from "./attendance.js";
 
 export const SCORE_FIELDS = ["design", "execution", "impact"];
@@ -203,7 +204,12 @@ export const evaluationDto = (evaluation) => {
     };
 };
 
-export const competitionSummary = (event, attendance, ownEvaluations = []) => {
+export const competitionSummary = (
+    event,
+    attendance,
+    ownEvaluations = [],
+    publication = null
+) => {
     const entries = attendance?.entries || [];
     const eligible = attendance?.isFinalized
         ? entries.filter(
@@ -246,6 +252,12 @@ export const competitionSummary = (event, attendance, ownEvaluations = []) => {
         sessionEnd: event.sessionEnd,
         isScheduled: event.isScheduled,
         isPublished: event.isPublished,
+        resultsPublished: Boolean(publication?.resultsPublished),
+        resultsVersion: publication?.currentVersion ?? null,
+        evaluationsLocked: Boolean(
+            publication?.resultsPublished ||
+                ownEvaluations.some((evaluation) => evaluation.isLocked)
+        ),
         attendanceOpened: Boolean(attendance),
         attendanceFinalized: Boolean(attendance?.isFinalized),
         canEvaluate: Boolean(attendance?.isFinalized),
@@ -273,6 +285,18 @@ export const buildJudgeCompetition = async (judgeId, event, session) => {
         Evaluation.find({ event: event._id, judge: judgeId }),
         session
     );
+    const latestResult = await withSession(
+        CompetitionResult.findOne({ event: event._id }).sort({
+            version: -1
+        }),
+        session
+    );
+    const publication = latestResult
+        ? {
+              resultsPublished: true,
+              currentVersion: latestResult.version
+          }
+        : null;
     const ownByRegistration = new Map(
         ownEvaluations.map((evaluation) => [
             idString(evaluation.registration),
@@ -296,7 +320,7 @@ export const buildJudgeCompetition = async (judgeId, event, session) => {
     }
 
     return {
-        ...competitionSummary(event, attendance, ownEvaluations),
+        ...competitionSummary(event, attendance, ownEvaluations, publication),
         eligibleTeams: teams,
         teams,
         excludedTeams

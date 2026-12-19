@@ -202,12 +202,40 @@ function JudgeDashboard() {
                                         ? `Submitted ${competition.progress.submittedCount} of ${competition.progress.eligibleTeamCount} eligible teams (${competition.progress.percentComplete}%).`
                                         : competition.canEvaluateReason}
                                 </p>
-                                <Link
-                                    className="judge-open-button"
-                                    to={`/judge/competitions/${competition.id}`}
-                                >
-                                    Open competition
-                                </Link>
+                                {(competition.resultsPublished ||
+                                    competition.evaluationsLocked) && (
+                                    <p
+                                        className="judge-locked-note"
+                                        role="status"
+                                    >
+                                        🔒 Results published
+                                        {competition.resultsVersion
+                                            ? ` (version ${competition.resultsVersion})`
+                                            : ''}{' '}
+                                        — evaluations are locked.
+                                    </p>
+                                )}
+                                <div className="judge-card-actions">
+                                    <Link
+                                        className="judge-open-button"
+                                        to={`/judge/competitions/${competition.id}`}
+                                    >
+                                        Open competition
+                                    </Link>
+                                    {(competition.resultsPublished ||
+                                        competition.evaluationsLocked) && (
+                                        <Link
+                                            className="judge-open-button"
+                                            to={`/results?eventId=${competition.id}${
+                                                competition.resultsVersion
+                                                    ? `&version=${competition.resultsVersion}`
+                                                    : ''
+                                            }`}
+                                        >
+                                            View Public Results
+                                        </Link>
+                                    )}
+                                </div>
                             </article>
                         ))}
                     </div>

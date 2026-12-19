@@ -4,6 +4,7 @@ import { createBrowserRouter } from 'react-router-dom';
 import Home from './Forms/Pages/Home';
 import Events from './Forms/Pages/Events';
 import EventDetails from './Forms/Pages/EventDetails';
+import Results from './Forms/Pages/Results';
 import Login from './Forms/Pages/Login';
 import Register from './Forms/Pages/Register';
 
@@ -52,6 +53,17 @@ const router = createBrowserRouter([
     {
         path: '/events/:id',
         element: <EventDetails />,
+    },
+    {
+        // Public published competition results; deep-linkable with
+        // ?eventId=<id>&version=<n>.
+        path: '/results',
+        element: <Results />,
+    },
+    {
+        // Per-competition alias; ?version=<n> selects a version.
+        path: '/events/:id/results',
+        element: <Results />,
     },
     {
         path: '/login',

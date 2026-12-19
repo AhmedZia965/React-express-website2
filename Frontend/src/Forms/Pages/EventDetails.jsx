@@ -19,6 +19,10 @@ function EventDetails() {
     const [event, setEvent] = useState(null);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState('');
+    // null while checking; { published, version } once known.
+    // published === null means the check itself failed, so the link
+    // is shown without claiming either way.
+    const [resultsState, setResultsState] = useState(null);
 
     useEffect(() => {
         const fetchEventDetails = async () => {
@@ -77,6 +81,61 @@ function EventDetails() {
     const myStatus = event?.myStatus && typeof event.myStatus === 'object'
         ? event.myStatus.status
         : event?.myStatus;
+
+    const eventFormat = event?.format;
+
+    // Competitions only: check the public results endpoint so the
+    // results link can say whether rankings are published yet.
+    // A 404 simply means unpublished; any other failure leaves the
+    // link in place without breaking the details page.
+    useEffect(() => {
+        if (eventFormat !== 'Competition') return undefined;
+
+        let ignore = false;
+
+        const fetchResultsState = async () => {
+            try {
+                const response = await axios.get(
+                    `${API_BASE_URL}/events/${id}/results`
+                );
+
+                if (ignore) return;
+
+                if (response.data.success) {
+                    setResultsState({
+                        eventId: id,
+                        published: true,
+                        version:
+                            response.data.result?.currentVersion ??
+                            response.data.result?.version ??
+                            null
+                    });
+                } else {
+                    setResultsState({ eventId: id, published: null, version: null });
+                }
+            } catch (resultsError) {
+                if (ignore) return;
+
+                setResultsState({
+                    eventId: id,
+                    published:
+                        resultsError.response?.status === 404
+                            ? false
+                            : null,
+                    version: null
+                });
+            }
+        };
+
+        fetchResultsState();
+
+        return () => {
+            ignore = true;
+        };
+    }, [id, eventFormat]);
+
+    const currentResultsState =
+        resultsState?.eventId === id ? resultsState : null;
 
     // Handles both "HH:MM" PKT strings and full datetimes.
     const formatSessionTime = (timeValue, dateTimeValue) => {
@@ -348,6 +407,56 @@ function EventDetails() {
                                     )}
                                 </section>
                             )}
+
+                            {event.format === 'Competition' &&
+                                (currentResultsState?.published ||
+                                    !event.isCancelled) && (
+                                    <section className="competition-actions">
+                                        <h2>Competition Results</h2>
+
+                                        {currentResultsState?.published ? (
+                                            <p>
+                                                Results have been published
+                                                {currentResultsState.version
+                                                    ? ` (version ${currentResultsState.version})`
+                                                    : ''}
+                                                . View the final rankings,
+                                                criterion averages and total
+                                                scores.
+                                            </p>
+                                        ) : currentResultsState?.published ===
+                                          false ? (
+                                            <p>
+                                                Results have not been
+                                                published yet. Rankings will
+                                                appear on the results page
+                                                once judging is complete and
+                                                an organizer publishes them.
+                                            </p>
+                                        ) : (
+                                            <p>
+                                                View the published rankings
+                                                for this competition, if
+                                                available.
+                                            </p>
+                                        )}
+
+                                        <div className="competition-action-buttons">
+                                            <Link
+                                                to={`/results?eventId=${id}`}
+                                                className={
+                                                    currentResultsState?.published
+                                                        ? 'competition-action-button'
+                                                        : 'competition-action-button secondary'
+                                                }
+                                            >
+                                                {currentResultsState?.published
+                                                    ? 'View Published Results'
+                                                    : 'Check Results Page'}
+                                            </Link>
+                                        </div>
+                                    </section>
+                                )}
                         </>
                     ) : null}
 

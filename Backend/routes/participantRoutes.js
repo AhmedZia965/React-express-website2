@@ -23,6 +23,8 @@ import revokeInvitation from "../controllers/participantControllers/revokeInvita
 import withdrawEntry from "../controllers/participantControllers/withdrawEntryController.js";
 import getMyNotifications from "../controllers/participantControllers/getMyNotificationsController.js";
 import markNotificationRead from "../controllers/participantControllers/markNotificationReadController.js";
+import getMyResults from "../controllers/participantControllers/getMyResultsController.js";
+import getMyRegistrationResult from "../controllers/participantControllers/getMyRegistrationResultController.js";
 
 const router = express.Router();
 
@@ -54,6 +56,9 @@ router.put("/invitations/:invitationId/respond", respondToInvitation);
 router.put("/invitations/:invitationId/revoke", revokeInvitation);
 
 router.put("/registrations/:registrationId/withdraw", withdrawEntry);
+
+router.get("/results", getMyResults);
+router.get("/registrations/:registrationId/result", getMyRegistrationResult);
 
 router.get("/notifications", getMyNotifications);
 router.put("/notifications/:notificationId/read", markNotificationRead);

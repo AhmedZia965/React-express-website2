@@ -9,6 +9,8 @@ import {
     getSchedulingOptions,
     getEventSchedule,
     getEvaluationProgress,
+    getEventResults,
+    publishEventResults,
     scheduleEvent
 } from '../../Services/OrganizerApi/organizerService';
 
@@ -30,6 +32,61 @@ const getPKTTime = (date) => {
     return `${hour}:${minute}`;
 };
 
+const formatDateTimePKT = (value) => {
+    if (!value) return 'Not available';
+
+    const date = new Date(value);
+
+    if (Number.isNaN(date.getTime())) return 'Not available';
+
+    return `${date.toLocaleString('en-PK', {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+        timeZone: 'Asia/Karachi'
+    })} PKT`;
+};
+
+// Published versions may arrive as plain numbers or as objects;
+// normalize both shapes to [{ version, publishedAt }].
+const normalizeResultVersions = (...sources) => {
+    const byVersion = new Map();
+
+    sources.forEach((source) => {
+        if (!Array.isArray(source)) return;
+
+        source.forEach((item) => {
+            const version =
+                item && typeof item === 'object' ? item.version : item;
+
+            if (version === null || version === undefined || version === '') {
+                return;
+            }
+
+            const key = String(version);
+            const existing = byVersion.get(key);
+
+            byVersion.set(key, {
+                version,
+                publishedAt:
+                    (item && typeof item === 'object'
+                        ? item.publishedAt
+                        : null) ||
+                    existing?.publishedAt ||
+                    null
+            });
+        });
+    });
+
+    return [...byVersion.values()].sort(
+        (a, b) => Number(a.version) - Number(b.version)
+    );
+};
+
+const blockerText = (blocker) =>
+    typeof blocker === 'string'
+        ? blocker
+        : blocker?.message || blocker?.code || 'Publication is blocked.';
+
 function ScheduleEvent() {
     const { eventId } = useParams();
 
@@ -50,6 +107,29 @@ function ScheduleEvent() {
     const [messageType, setMessageType] = useState('');
     const [conflicts, setConflicts] = useState([]);
     const [evaluationProgress, setEvaluationProgress] = useState(null);
+    const [organizerResults, setOrganizerResults] = useState(null);
+    const [publishingResults, setPublishingResults] = useState(false);
+    const [resultsMessage, setResultsMessage] = useState('');
+    const [resultsMessageType, setResultsMessageType] = useState('');
+
+    // Evaluation counts and results readiness only — never scores.
+    // The organizer results call is best-effort enrichment (versions /
+    // readiness); the progress response remains the primary source.
+    const refreshResultsState = useCallback(async () => {
+        try {
+            const progressResponse = await getEvaluationProgress(eventId);
+            setEvaluationProgress(progressResponse.progress || null);
+        } catch {
+            setEvaluationProgress(null);
+        }
+
+        try {
+            const resultsResponse = await getEventResults(eventId);
+            setOrganizerResults(resultsResponse || null);
+        } catch {
+            setOrganizerResults(null);
+        }
+    }, [eventId]);
 
     const fetchSchedulingData = useCallback(async ({ silent = false } = {}) => {
         try {
@@ -74,15 +154,10 @@ function ScheduleEvent() {
             const currentSchedule = scheduleResponse.schedule;
 
             if (currentSchedule.format === 'Competition') {
-                try {
-                    const progressResponse =
-                        await getEvaluationProgress(eventId);
-                    setEvaluationProgress(progressResponse.progress || null);
-                } catch {
-                    setEvaluationProgress(null);
-                }
+                await refreshResultsState();
             } else {
                 setEvaluationProgress(null);
+                setOrganizerResults(null);
             }
 
             setVenues(optionsResponse.venues || []);
@@ -119,11 +194,70 @@ function ScheduleEvent() {
         } finally {
             if (!silent) setLoading(false);
         }
-    }, [eventId]);
+    }, [eventId, refreshResultsState]);
 
     useEffect(() => {
         fetchSchedulingData();
     }, [fetchSchedulingData]);
+
+    const handlePublishResults = async () => {
+        const confirmed = window.confirm(
+            'Publish these results? Rankings become public and ' +
+              'judge evaluations are locked — judges will no longer ' +
+              'be able to draft, submit or revise scores.'
+        );
+
+        if (!confirmed) return;
+
+        setResultsMessage('');
+        setResultsMessageType('');
+        setPublishingResults(true);
+
+        try {
+            const response = await publishEventResults(eventId);
+
+            if (response.success) {
+                const publishedVersion =
+                    response.result?.version ??
+                    response.result?.currentVersion;
+
+                setResultsMessage(
+                    response.idempotentReplay
+                        ? 'These results were already published; no new version was created.'
+                        : response.message ||
+                              `Results published successfully${
+                                  publishedVersion
+                                      ? ` (version ${publishedVersion})`
+                                      : ''
+                              }.`
+                );
+                setResultsMessageType('success');
+            } else {
+                setResultsMessage(
+                    response.message || 'Failed to publish results.'
+                );
+                setResultsMessageType('error');
+            }
+        } catch (error) {
+            const errorData = error.response?.data;
+            const blockers = Array.isArray(errorData?.blockers)
+                ? errorData.blockers.map(blockerText)
+                : [];
+
+            setResultsMessage(
+                [
+                    errorData?.message || 'Failed to publish results.',
+                    ...blockers
+                ].join(' ')
+            );
+            setResultsMessageType('error');
+        } finally {
+            setPublishingResults(false);
+            // Refresh readiness/version truth either way, without
+            // touching any unsaved scheduling edits above.
+            await refreshResultsState();
+        }
+    };
 
     const handleJudgeChange = (judgeId) => {
         setJudgeIds(previousIds => {
@@ -257,6 +391,48 @@ function ScheduleEvent() {
             </>
         );
     }
+
+    // Results readiness: progress.results is the contracted source;
+    // the organizer results response only enriches it defensively.
+    // Blockers/missing counts may sit at the top level or nested
+    // under `readiness`, so flatten both shapes into one view.
+    const organizerResultsState = organizerResults?.results || {};
+    const progressResultsState = evaluationProgress?.results || {};
+    const resultsReadiness = {
+        ...(organizerResults?.readiness || {}),
+        ...organizerResultsState,
+        ...(organizerResultsState.readiness || {}),
+        ...progressResultsState,
+        ...(progressResultsState.readiness || {})
+    };
+    const resultsPublished =
+        resultsReadiness.published ??
+        resultsReadiness.resultsPublished ??
+        (resultsReadiness.currentVersion !== null &&
+        resultsReadiness.currentVersion !== undefined
+            ? true
+            : false);
+    const canPublishResults =
+        resultsReadiness.canPublish ??
+        resultsReadiness.ready ??
+        resultsReadiness.readyForPublication ??
+        evaluationProgress?.readyForPublication ??
+        false;
+    const publishBlockers = Array.isArray(resultsReadiness.blockers)
+        ? resultsReadiness.blockers
+        : [];
+    const missingEvaluations = Array.isArray(
+        resultsReadiness.missingEvaluations
+    )
+        ? resultsReadiness.missingEvaluations
+        : [];
+    const publishedVersions = normalizeResultVersions(
+        resultsReadiness.availableVersions,
+        organizerResults?.availableVersions,
+        organizerResults?.versions,
+        organizerResults?.results?.versions,
+        organizerResults?.results?.availableVersions
+    );
 
     return (
         <>
@@ -431,6 +607,221 @@ function ScheduleEvent() {
                                 </p>
                             )}
                         </div>
+
+                        {schedule.format === 'Competition' && (
+                            <section
+                                className="schedule-results-panel"
+                                aria-labelledby="schedule-results-heading"
+                            >
+                                <h3 id="schedule-results-heading">
+                                    Competition Results
+                                </h3>
+
+                                {resultsMessage && (
+                                    <div
+                                        className={`schedule-message ${resultsMessageType}`}
+                                        role={
+                                            resultsMessageType === 'error'
+                                                ? 'alert'
+                                                : 'status'
+                                        }
+                                    >
+                                        {resultsMessage}
+                                    </div>
+                                )}
+
+                                {!evaluationProgress ? (
+                                    <p>
+                                        Results readiness is unavailable
+                                        right now. Refresh the schedule to
+                                        try again.
+                                    </p>
+                                ) : (
+                                    <>
+                                        <p>
+                                            <strong>Status:</strong>{' '}
+                                            {resultsPublished
+                                                ? `Published${
+                                                      resultsReadiness.currentVersion
+                                                          ? ` — version ${resultsReadiness.currentVersion}`
+                                                          : ''
+                                                  }`
+                                                : 'Not published yet'}
+                                            {resultsPublished &&
+                                            resultsReadiness.firstPublishedAt
+                                                ? ` · first published ${formatDateTimePKT(resultsReadiness.firstPublishedAt)}`
+                                                : ''}
+                                        </p>
+
+                                        <p>
+                                            <strong>Readiness:</strong>{' '}
+                                            {resultsPublished
+                                                ? 'Published — evaluations are locked.'
+                                                : canPublishResults
+                                                  ? 'Ready to publish.'
+                                                  : 'Not ready to publish yet.'}
+                                            {resultsReadiness.eligibleTeamCount !==
+                                                undefined &&
+                                            resultsReadiness.eligibleTeamCount !==
+                                                null
+                                                ? ` ${resultsReadiness.eligibleTeamCount} eligible team${resultsReadiness.eligibleTeamCount === 1 ? '' : 's'}`
+                                                : ''}
+                                            {resultsReadiness.excludedTeamCount !==
+                                                undefined &&
+                                            resultsReadiness.excludedTeamCount !==
+                                                null
+                                                ? `, ${resultsReadiness.excludedTeamCount} excluded team${resultsReadiness.excludedTeamCount === 1 ? '' : 's'}.`
+                                                : '.'}
+                                        </p>
+
+                                        {!resultsPublished && publishBlockers.length > 0 && (
+                                            <div className="schedule-results-blockers">
+                                                <h4>
+                                                    Before you can publish
+                                                </h4>
+                                                <ul>
+                                                    {publishBlockers.map(
+                                                        (blocker, index) => (
+                                                            <li
+                                                                key={
+                                                                    blocker?.code ||
+                                                                    index
+                                                                }
+                                                            >
+                                                                {blockerText(
+                                                                    blocker
+                                                                )}
+                                                            </li>
+                                                        )
+                                                    )}
+                                                </ul>
+                                            </div>
+                                        )}
+
+                                        {!resultsPublished && missingEvaluations.length > 0 && (
+                                            <div className="schedule-results-missing">
+                                                <h4>
+                                                    Missing evaluations
+                                                </h4>
+                                                <ul>
+                                                    {missingEvaluations.map(
+                                                        (item) => (
+                                                            <li
+                                                                key={
+                                                                    item.registrationId ||
+                                                                    item.teamName
+                                                                }
+                                                            >
+                                                                <strong>
+                                                                    {item.teamName ||
+                                                                        'Team'}
+                                                                </strong>
+                                                                {': '}
+                                                                {item.submittedCount ??
+                                                                    0}{' '}
+                                                                of{' '}
+                                                                {item.requiredCount ??
+                                                                    '—'}{' '}
+                                                                submitted
+                                                                {item.missingCount !==
+                                                                    undefined &&
+                                                                item.missingCount !==
+                                                                    null
+                                                                    ? ` (${item.missingCount} missing)`
+                                                                    : ''}
+                                                            </li>
+                                                        )
+                                                    )}
+                                                </ul>
+                                                <p className="schedule-hint">
+                                                    Counts only — individual
+                                                    scores stay private to
+                                                    their judges.
+                                                </p>
+                                            </div>
+                                        )}
+
+                                        {publishedVersions.length > 0 && (
+                                            <div className="schedule-results-versions">
+                                                <h4>Published versions</h4>
+                                                <ul>
+                                                    {publishedVersions.map(
+                                                        (item) => (
+                                                            <li
+                                                                key={
+                                                                    item.version
+                                                                }
+                                                            >
+                                                                <Link
+                                                                    to={`/results?eventId=${eventId}&version=${item.version}`}
+                                                                >
+                                                                    Version{' '}
+                                                                    {item.version}
+                                                                    {String(
+                                                                        item.version
+                                                                    ) ===
+                                                                    String(
+                                                                        resultsReadiness.currentVersion
+                                                                    )
+                                                                        ? ' (current)'
+                                                                        : ''}
+                                                                </Link>
+                                                                {item.publishedAt
+                                                                    ? ` — published ${formatDateTimePKT(item.publishedAt)}`
+                                                                    : ''}
+                                                            </li>
+                                                        )
+                                                    )}
+                                                </ul>
+                                            </div>
+                                        )}
+
+                                        <div className="schedule-results-actions">
+                                            <button
+                                                type="button"
+                                                className="schedule-submit-button"
+                                                onClick={
+                                                    handlePublishResults
+                                                }
+                                                disabled={
+                                                    publishingResults ||
+                                                    resultsPublished ||
+                                                    !canPublishResults
+                                                }
+                                            >
+                                                {publishingResults
+                                                    ? 'Publishing...'
+                                                    : resultsPublished
+                                                      ? 'Results Published'
+                                                      : 'Publish Results'}
+                                            </button>
+
+                                            {resultsPublished && (
+                                                <Link
+                                                    to={`/results?eventId=${eventId}`}
+                                                    className="schedule-results-public-link"
+                                                >
+                                                    View Public Results
+                                                </Link>
+                                            )}
+                                        </div>
+
+                                        {!resultsPublished &&
+                                            !canPublishResults &&
+                                            publishBlockers.length ===
+                                                0 && (
+                                                <p className="schedule-hint">
+                                                    Publishing unlocks once
+                                                    attendance is final and
+                                                    every eligible team has
+                                                    all required judge
+                                                    evaluations.
+                                                </p>
+                                            )}
+                                    </>
+                                )}
+                            </section>
+                        )}
 
                         <form onSubmit={handleSchedule}>
 

@@ -247,3 +247,8 @@
 .participant-logout-button:hover {
     background: #dc2626;
 }
+
+/* Cards with two actions (e.g. Competition Results) */
+.participant-card a + a {
+    margin-left: 14px;
+}
