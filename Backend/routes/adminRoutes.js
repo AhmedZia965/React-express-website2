@@ -10,6 +10,7 @@ import searchUsers from "../controllers/adminControllers/searchUsersController.j
 import filterUsers from "../controllers/adminControllers/filterUsersController.js";
 import getAdminDashboard from "../controllers/adminControllers/adminDashboardController.js";
 import getAllEvents from "../controllers/adminControllers/getAllEventsController.js";
+import deleteEvent from "../controllers/adminControllers/deleteEventController.js";
 
 import {
     getFestivalClock,
@@ -27,6 +28,7 @@ router.get("/dashboard", getAdminDashboard);
 
 // Event management
 router.get("/events", getAllEvents);
+router.delete("/events/:id", deleteEvent);
 
 // User management
 router.post("/users", createUser);

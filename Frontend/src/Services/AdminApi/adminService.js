@@ -36,6 +36,20 @@ export const getAdminEvents = async () => {
     return response.data;
 };
 
+// Delete Festival Event
+export const deleteAdminEvent = async (eventId) => {
+    const response = await axios.delete(
+        `${BASE_URL}/admin/events/${eventId}`,
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};
+
 // Get All Users
 export const getUsers = async () => {
     const response = await axios.get(

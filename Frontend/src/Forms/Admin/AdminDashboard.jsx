@@ -10,6 +10,7 @@ import { useAuth } from '../../Context/AuthContext';
 import {
     getAdminDashboard,
     getAdminEvents,
+    deleteAdminEvent,
     getFestivalConfig,
     updateFestivalConfig,
     advanceFestivalClock
@@ -55,6 +56,8 @@ function AdminDashboard() {
     const [eventsLoading, setEventsLoading] = useState(true);
     const [error, setError] = useState('');
     const [eventsError, setEventsError] = useState('');
+
+    const [deletingEventId, setDeletingEventId] = useState(null);
 
     const [eventSearch, setEventSearch] = useState('');
     const [eventStatus, setEventStatus] = useState('All');
@@ -124,6 +127,35 @@ function AdminDashboard() {
             );
         } finally {
             setEventsLoading(false);
+        }
+    };
+
+    // Delete Festival Event
+    const handleDeleteEvent = async (event) => {
+        const confirmed = window.confirm(
+            `Are you sure you want to permanently delete "${event.title}" (${event.code})?\n\nAll registrations and team invitations associated with this event will also be deleted. This action cannot be undone.`
+        );
+
+        if (!confirmed) {
+            return;
+        }
+
+        try {
+            setDeletingEventId(event._id);
+            setEventsError('');
+
+            const response = await deleteAdminEvent(event._id);
+
+            if (response.success) {
+                await fetchEvents();
+            }
+        } catch (error) {
+            setEventsError(
+                error.response?.data?.message ||
+                'Failed to delete event.'
+            );
+        } finally {
+            setDeletingEventId(null);
         }
     };
 
@@ -499,6 +531,7 @@ function AdminDashboard() {
                                             <th>Fee</th>
                                             <th>Capacity</th>
                                             <th>Status</th>
+                                            <th>Actions</th>
                                         </tr>
                                     </thead>
 
@@ -535,6 +568,19 @@ function AdminDashboard() {
                                                     <span className={`admin-event-status ${getEventState(event).toLowerCase()}`}>
                                                         {getEventState(event)}
                                                     </span>
+                                                </td>
+
+                                                <td>
+                                                    <button
+                                                        type="button"
+                                                        className="admin-delete-event-button"
+                                                        onClick={() => handleDeleteEvent(event)}
+                                                        disabled={deletingEventId === event._id}
+                                                    >
+                                                        {deletingEventId === event._id
+                                                            ? 'Deleting...'
+                                                            : 'Delete'}
+                                                    </button>
                                                 </td>
                                             </tr>
                                         ))}

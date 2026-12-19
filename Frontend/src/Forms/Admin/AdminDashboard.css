@@ -715,3 +715,28 @@
         padding: 18px;
     }
 }
+
+
+/* DELETE EVENT BUTTON */
+
+.admin-delete-event-button {
+    padding: 8px 14px;
+    border: none;
+    border-radius: 7px;
+    background: #dc2626;
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s ease;
+    white-space: nowrap;
+}
+
+.admin-delete-event-button:hover:not(:disabled) {
+    background: #b91c1c;
+}
+
+.admin-delete-event-button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
