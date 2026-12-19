@@ -238,6 +238,31 @@ export const getPendingPayments = async () => {
     return response.data;
 };
 
+// Get Payments (history, optionally filtered by status/search/entry/event)
+export const getPayments = async (filters = {}) => {
+    const params = new URLSearchParams();
+
+    ['status', 'q', 'entryId', 'reference', 'eventId'].forEach((key) => {
+        const value = filters?.[key];
+
+        if (value !== undefined && value !== null && String(value).trim() !== '') {
+            params.set(key, String(value).trim());
+        }
+    });
+
+    const queryString = params.toString();
+    const response = await axios.get(
+        `${BASE_URL}/admin/payments${queryString ? `?${queryString}` : ''}`,
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};
+
 // Verify Payment
 export const verifyPayment = async (paymentId) => {
     const response = await axios.put(

@@ -42,12 +42,234 @@ function formatDate(date) {
     });
 }
 
+// First value that is actually present (false and 0 count as present).
+function firstValue(...values) {
+    return values.find(
+        value => value !== undefined && value !== null && value !== ''
+    );
+}
+
+function numberValue(...values) {
+    const value = firstValue(...values);
+    const number = Number(value);
+
+    return value === undefined || !Number.isFinite(number) ? 0 : number;
+}
+
+function idOf(value) {
+    if (value && typeof value === 'object') {
+        return value._id || value.id || '';
+    }
+
+    return value || '';
+}
+
+// Normalise an invoice (old or new API shape) into one statement view so the
+// page keeps working when the additive Section 5 fields are absent.
+function getInvoiceView(invoice = {}, statementOverride = null, refunds = []) {
+    const statement = statementOverride || invoice.statement || {};
+
+    const charge = numberValue(
+        statement.charge,
+        invoice.charge,
+        statement.amountDue,
+        invoice.amountDue
+    );
+    const amountDue = numberValue(
+        statement.amountDue,
+        invoice.amountDue,
+        charge
+    );
+    const verifiedAmount = numberValue(
+        statement.verifiedAmount,
+        invoice.verifiedAmount,
+        statement.amountPaid,
+        invoice.amountPaid
+    );
+    const amountPaid = numberValue(
+        statement.amountPaid,
+        invoice.amountPaid,
+        verifiedAmount
+    );
+
+    const status = statement.status || invoice.status || 'Unpaid';
+    const voidedAt = firstValue(statement.voidedAt, invoice.voidedAt);
+    const voidReason = firstValue(statement.voidReason, invoice.voidReason);
+    const isVoided = Boolean(
+        firstValue(
+            statement.isVoided,
+            invoice.isVoided,
+            status === 'Voided' || Boolean(voidedAt)
+        )
+    );
+
+    const outstandingRaw = firstValue(
+        statement.outstandingBalance,
+        invoice.outstandingBalance,
+        statement.balanceDue,
+        invoice.balanceDue
+    );
+    const outstandingBalance = outstandingRaw === undefined
+        ? (isVoided ? 0 : Math.max(amountDue - verifiedAmount, 0))
+        : numberValue(outstandingRaw);
+    const balanceDue = numberValue(
+        statement.balanceDue,
+        invoice.balanceDue,
+        outstandingBalance
+    );
+
+    const settledRaw = firstValue(statement.isSettled, invoice.isSettled);
+    const isSettled = !isVoided && (
+        charge === 0 ||
+        (settledRaw !== undefined
+            ? Boolean(settledRaw)
+            : status === 'Paid' ||
+                (outstandingBalance <= 0 && verifiedAmount >= charge))
+    );
+
+    const refundInstallments = refunds.length > 0
+        ? refunds
+        : statement.refundInstallments ||
+            invoice.refundInstallments ||
+            invoice.refunds ||
+            [];
+    const refundPaidFromList = refundInstallments.reduce(
+        (total, refund) => total + numberValue(refund.amount),
+        0
+    );
+    const refundEntitlement = numberValue(
+        statement.refundEntitlement,
+        invoice.refundEntitlement
+    );
+    const refundPaid = numberValue(
+        statement.refundPaid,
+        invoice.refundPaid,
+        refundInstallments.length > 0 ? refundPaidFromList : undefined
+    );
+    const refundDueRaw = firstValue(statement.refundDue, invoice.refundDue);
+    const refundDue = refundDueRaw === undefined
+        ? Math.max(refundEntitlement - refundPaid, 0)
+        : numberValue(refundDueRaw);
+
+    return {
+        statement,
+        originalFee: numberValue(statement.originalFee, invoice.originalFee),
+        discountPercentage: numberValue(
+            statement.discountPercentage,
+            invoice.discountPercentage
+        ),
+        discountAmount: numberValue(
+            statement.discountAmount,
+            invoice.discountAmount
+        ),
+        charge,
+        amountDue,
+        verifiedAmount,
+        amountPaid,
+        outstandingBalance,
+        balanceDue,
+        status,
+        entryStatus: firstValue(statement.entryStatus, invoice.entryStatus),
+        isVoided,
+        isSettled,
+        voidedAt,
+        voidReason,
+        refundEntitlement,
+        refundPaid,
+        refundDue,
+        refundPercentage: firstValue(
+            statement.refundPercentage,
+            invoice.refundPercentage
+        ),
+        refundInstallments
+    };
+}
+
+// First non-empty array among the shapes the API may use, else an empty list.
+function pickArray(...arrays) {
+    return arrays.find(array => Array.isArray(array) && array.length > 0) || [];
+}
+
+function isWithdrawnOrCancelledStatement(invoice) {
+    const view = getInvoiceView(invoice);
+
+    return (
+        ['Withdrawn', 'Cancelled', 'Canceled'].includes(view.entryStatus) ||
+        (view.isVoided && /withdraw|cancel/i.test(view.voidReason || ''))
+    );
+}
+
+function isAuthorizedPayer(invoice, currentUserId) {
+    if (!invoice) return false;
+
+    if (typeof invoice.isPaymentAuthorized === 'boolean') {
+        return invoice.isPaymentAuthorized;
+    }
+
+    if (typeof invoice.statement?.isPaymentAuthorized === 'boolean') {
+        return invoice.statement.isPaymentAuthorized;
+    }
+
+    const authorizedId = idOf(invoice.paymentAuthorizedUser);
+
+    return Boolean(
+        authorizedId &&
+        currentUserId &&
+        String(authorizedId) === String(currentUserId)
+    );
+}
+
+function getCancellationLabel(payment) {
+    const context = payment.cancellationContext || {};
+
+    if (context.verifiedBeforeCancellation) {
+        return 'Verified before cancellation';
+    }
+
+    if (context.pendingAtCancellation) {
+        return payment.status === 'Voided'
+            ? 'Pending at cancellation — voided'
+            : 'Pending at cancellation';
+    }
+
+    if (context.eventCancelled && payment.status === 'Voided') {
+        return 'Voided after event cancellation';
+    }
+
+    return '';
+}
+
+function getPaymentErrorMessage(err) {
+    const serverMessage = err.response?.data?.message;
+
+    // Always surface the server's own reason (reference taken, already
+    // pending, settled, voided, amount mismatch, ...).
+    if (serverMessage) return serverMessage;
+
+    switch (err.response?.data?.code) {
+        case 'PAYMENT_REFERENCE_TAKEN':
+            return 'This payment reference has already been used. Please use a different reference.';
+        case 'PAYMENT_ALREADY_PENDING':
+            return 'A payment is already awaiting Admin review.';
+        case 'INVOICE_SETTLED':
+            return 'This invoice is already settled. No payment is due.';
+        case 'INVOICE_VOIDED':
+            return 'This invoice has been voided. No payment can be submitted.';
+        case 'PAYMENT_AMOUNT_MISMATCH':
+            return 'Payment must be for the entire outstanding balance.';
+        default:
+            return 'Unable to submit payment.';
+    }
+}
+
 function Invoices() {
     const { user } = useAuth();
 
     const [invoices, setInvoices] = useState([]);
     const [selectedInvoice, setSelectedInvoice] = useState(null);
+    const [selectedStatement, setSelectedStatement] = useState(null);
     const [payments, setPayments] = useState([]);
+    const [refunds, setRefunds] = useState([]);
 
     const [isLoading, setIsLoading] = useState(true);
     const [isDetailsLoading, setIsDetailsLoading] = useState(false);
@@ -69,6 +291,8 @@ function Invoices() {
             reference: ''
         }
     });
+
+    const currentUserId = user?._id || user?.id;
 
     const fetchInvoices = async () => {
         try {
@@ -99,29 +323,53 @@ function Invoices() {
         try {
             setIsDetailsLoading(true);
             setSelectedInvoice(null);
+            setSelectedStatement(null);
             setPayments([]);
+            setRefunds([]);
             setError('');
             setMessage('');
 
             const response = await getInvoiceDetails(invoiceId);
 
             const invoice = response.invoice || response;
-            const paymentHistory = response.payments || [];
+            const statement = response.statement || invoice.statement || null;
+            const paymentHistory = pickArray(
+                response.payments,
+                invoice.payments,
+                statement?.payments
+            );
+            const refundHistory = pickArray(
+                response.refunds,
+                response.refundInstallments,
+                invoice.refunds,
+                invoice.refundInstallments,
+                statement?.refundInstallments
+            );
 
             setSelectedInvoice(invoice);
+            setSelectedStatement(statement);
             setPayments(paymentHistory);
+            setRefunds(refundHistory);
+
+            const view = getInvoiceView(invoice, statement, refundHistory);
 
             reset({
-                amount: invoice.balanceDue > 0
-                    ? String(invoice.balanceDue)
+                amount: !view.isVoided &&
+                    !view.isSettled &&
+                    view.outstandingBalance > 0
+                    ? String(view.outstandingBalance)
                     : '',
                 reference: ''
             });
+
+            return true;
         } catch (err) {
             setError(
                 err.response?.data?.message ||
                 'Unable to load invoice details.'
             );
+
+            return false;
         } finally {
             setIsDetailsLoading(false);
         }
@@ -130,16 +378,28 @@ function Invoices() {
     const handlePaymentSubmit = async (data) => {
         if (!selectedInvoice) return;
 
-        if (!isPaymentAuthorized) {
-            setError('You are not authorized to submit payment for this invoice.');
+        const view = getInvoiceView(
+            selectedInvoice,
+            selectedStatement,
+            refunds
+        );
+
+        if (view.isVoided) {
+            setError(
+                'This invoice has been voided. No payment can be submitted for it.'
+            );
             return;
         }
 
-               if (Number(data.amount) !== Number(selectedInvoice.balanceDue)) {
-            setFormError('amount', {
-                type: 'manual',
-                message: 'Payment must be for the entire outstanding balance.'
-            });
+        if (view.isSettled || view.outstandingBalance <= 0) {
+            setError(
+                'This invoice is settled. No outstanding balance remains.'
+            );
+            return;
+        }
+
+        if (!isAuthorizedPayer(selectedInvoice, currentUserId)) {
+            setError('You are not authorized to submit payment for this invoice.');
             return;
         }
 
@@ -152,6 +412,14 @@ function Invoices() {
             return;
         }
 
+        if (Number(data.amount) !== Number(view.outstandingBalance)) {
+            setFormError('amount', {
+                type: 'manual',
+                message: 'Payment must be for the entire outstanding balance.'
+            });
+            return;
+        }
+
         try {
             setIsSubmitting(true);
             setError('');
@@ -159,27 +427,32 @@ function Invoices() {
 
             const invoiceId = selectedInvoice._id;
 
-            await submitInvoicePayment(invoiceId, {
+            const response = await submitInvoicePayment(invoiceId, {
                 amount: data.amount,
                 reference: data.reference.trim()
             });
+
+            const isReplay = Boolean(
+                response?.idempotentReplay ||
+                response?.payment?.idempotentReplay
+            );
 
             reset({
                 amount: '',
                 reference: ''
             });
 
-            await handleViewInvoice(invoiceId);
             await fetchInvoices();
+            await handleViewInvoice(invoiceId);
 
             setMessage(
-                'Payment submitted successfully. It is awaiting Admin review.'
+                isReplay
+                    ? 'This payment was already submitted, so no duplicate was created. It is awaiting Admin review.'
+                    : response?.message ||
+                        'Payment submitted successfully. It is awaiting Admin review.'
             );
         } catch (err) {
-            setError(
-                err.response?.data?.message ||
-                'Unable to submit payment.'
-            );
+            setError(getPaymentErrorMessage(err));
         } finally {
             setIsSubmitting(false);
         }
@@ -189,6 +462,9 @@ function Invoices() {
         switch (status) {
             case 'Paid':
             case 'Verified':
+            case 'Settled':
+            case 'Confirmed':
+            case 'Active':
                 return 'invoice-status-paid';
 
             case 'PartiallyPaid':
@@ -200,19 +476,146 @@ function Invoices() {
             case 'Rejected':
                 return 'invoice-status-rejected';
 
+            case 'Voided':
+            case 'Withdrawn':
+            case 'Cancelled':
+            case 'Canceled':
+                return 'invoice-status-voided';
+
             default:
                 return 'invoice-status-unpaid';
         }
     };
 
-    const currentUserId = user?._id || user?.id;
+    const selectedView = selectedInvoice
+        ? getInvoiceView(selectedInvoice, selectedStatement, refunds)
+        : null;
 
-    const isPaymentAuthorized = selectedInvoice &&
-        String(selectedInvoice.paymentAuthorizedUser) === String(currentUserId);
+    const isPaymentAuthorized = isAuthorizedPayer(
+        selectedInvoice,
+        currentUserId
+    );
 
     const hasPendingPayment = payments.some(
         payment => payment.status === 'Pending'
     );
+
+    const activeInvoices = invoices.filter(
+        invoice => !isWithdrawnOrCancelledStatement(invoice)
+    );
+    const withdrawnInvoices = invoices.filter(
+        invoice => isWithdrawnOrCancelledStatement(invoice)
+    );
+
+    const renderInvoicesTable = (list, emptyText) => {
+        if (list.length === 0) {
+            return (
+                <div className="invoice-empty-state invoice-section-empty">
+                    <p>{emptyText}</p>
+                </div>
+            );
+        }
+
+        return (
+            <div className="invoices-table-wrapper">
+                <table className="invoices-table">
+                    <thead>
+                        <tr>
+                            <th>Event</th>
+                            <th>Entry Type</th>
+                            <th>Amount Due</th>
+                            <th>Verified Amount</th>
+                            <th>Balance</th>
+                            <th>Entry Status</th>
+                            <th>Refund Due</th>
+                            <th>Status</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        {list.map(invoice => {
+                            const view = getInvoiceView(invoice);
+                            const displayStatus = view.isVoided
+                                ? 'Voided'
+                                : view.status;
+
+                            return (
+                                <tr key={invoice._id}>
+                                    <td>
+                                        <strong>
+                                            {invoice.eventCode}
+                                        </strong>
+
+                                        <span>
+                                            {invoice.eventTitle}
+                                        </span>
+                                    </td>
+
+                                    <td>
+                                        {invoice.entryType === 'Team'
+                                            ? invoice.teamName || 'Team'
+                                            : 'Individual'}
+                                    </td>
+
+                                    <td>
+                                        {formatCurrency(view.amountDue)}
+                                    </td>
+
+                                    <td>
+                                        {formatCurrency(view.verifiedAmount)}
+                                    </td>
+
+                                    <td>
+                                        {formatCurrency(view.outstandingBalance)}
+                                    </td>
+
+                                    <td>
+                                        {view.entryStatus ? (
+                                            <span className={`invoice-status ${getStatusClass(view.entryStatus)}`}>
+                                                {view.entryStatus}
+                                            </span>
+                                        ) : (
+                                            'Not available'
+                                        )}
+                                    </td>
+
+                                    <td>
+                                        {formatCurrency(view.refundDue)}
+                                    </td>
+
+                                    <td>
+                                        <span className={`invoice-status ${getStatusClass(displayStatus)}`}>
+                                            {displayStatus}
+                                        </span>
+
+                                        {view.isSettled && (
+                                            <span className="invoice-status-note">
+                                                {view.charge === 0
+                                                    ? 'Settled · Zero charge'
+                                                    : 'Settled'}
+                                            </span>
+                                        )}
+                                    </td>
+
+                                    <td>
+                                        <button
+                                            type="button"
+                                            className="invoice-view-button"
+                                            onClick={() => handleViewInvoice(invoice._id)}
+                                            disabled={isDetailsLoading}
+                                        >
+                                            View Details
+                                        </button>
+                                    </td>
+                                </tr>
+                            );
+                        })}
+                    </tbody>
+                </table>
+            </div>
+        );
+    };
 
     return (
         <>
@@ -323,72 +726,37 @@ function Invoices() {
                             </Link>
                         </div>
                     ) : (
-                        <div className="invoices-table-wrapper">
-                            <table className="invoices-table">
-                                <thead>
-                                    <tr>
-                                        <th>Event</th>
-                                        <th>Entry Type</th>
-                                        <th>Amount Due</th>
-                                        <th>Amount Paid</th>
-                                        <th>Balance</th>
-                                        <th>Status</th>
-                                        <th>Action</th>
-                                    </tr>
-                                </thead>
+                        <>
+                            <div className="invoice-statement-group">
+                                <div className="invoices-section-heading invoice-subsection-heading">
+                                    <h3>Active Statements</h3>
+                                    <p>
+                                        Invoices for your current festival entries.
+                                    </p>
+                                </div>
 
-                                <tbody>
-                                    {invoices.map(invoice => (
-                                        <tr key={invoice._id}>
-                                            <td>
-                                                <strong>
-                                                    {invoice.eventCode}
-                                                </strong>
+                                {renderInvoicesTable(
+                                    activeInvoices,
+                                    'No active statements found.'
+                                )}
+                            </div>
 
-                                                <span>
-                                                    {invoice.eventTitle}
-                                                </span>
-                                            </td>
+                            <div className="invoice-statement-group">
+                                <div className="invoices-section-heading invoice-subsection-heading">
+                                    <h3>Withdrawn / Cancelled-Entry Statements</h3>
+                                    <p>
+                                        Statements for withdrawn entries or
+                                        cancelled events. These remain available
+                                        so you can check refunds and payment history.
+                                    </p>
+                                </div>
 
-                                            <td>
-                                                {invoice.entryType === 'Team'
-                                                    ? invoice.teamName || 'Team'
-                                                    : 'Individual'}
-                                            </td>
-
-                                            <td>
-                                                {formatCurrency(invoice.amountDue)}
-                                            </td>
-
-                                            <td>
-                                                {formatCurrency(invoice.amountPaid)}
-                                            </td>
-
-                                            <td>
-                                                {formatCurrency(invoice.balanceDue)}
-                                            </td>
-
-                                            <td>
-                                                <span className={`invoice-status ${getStatusClass(invoice.status)}`}>
-                                                    {invoice.status}
-                                                </span>
-                                            </td>
-
-                                            <td>
-                                                <button
-                                                    type="button"
-                                                    className="invoice-view-button"
-                                                    onClick={() => handleViewInvoice(invoice._id)}
-                                                    disabled={isDetailsLoading}
-                                                >
-                                                    View Details
-                                                </button>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
+                                {renderInvoicesTable(
+                                    withdrawnInvoices,
+                                    'No withdrawn or cancelled-entry statements found.'
+                                )}
+                            </div>
+                        </>
                     )}
 
                 </section>
@@ -409,7 +777,7 @@ function Invoices() {
                             <div className="invoice-empty-state">
                                 Loading invoice details...
                             </div>
-                        ) : selectedInvoice && (
+                        ) : selectedInvoice && selectedView && (
                             <>
                                 <div className="invoice-details-card">
 
@@ -422,8 +790,10 @@ function Invoices() {
                                             </p>
                                         </div>
 
-                                        <span className={`invoice-status ${getStatusClass(selectedInvoice.status)}`}>
-                                            {selectedInvoice.status}
+                                        <span className={`invoice-status ${getStatusClass(selectedView.isVoided ? 'Voided' : selectedView.status)}`}>
+                                            {selectedView.isVoided
+                                                ? 'Voided'
+                                                : selectedView.status}
                                         </span>
                                     </div>
 
@@ -442,138 +812,238 @@ function Invoices() {
                                         )}
 
                                         <div>
+                                            <span>Entry Status</span>
+                                            <strong>
+                                                {selectedView.entryStatus || 'Not available'}
+                                            </strong>
+                                        </div>
+
+                                        <div>
+                                            <span>Statement Status</span>
+                                            <strong>
+                                                {selectedView.isVoided
+                                                    ? 'Voided'
+                                                    : selectedView.isSettled
+                                                        ? selectedView.charge === 0
+                                                            ? 'Settled (Zero Charge)'
+                                                            : 'Settled'
+                                                        : selectedView.status}
+                                            </strong>
+                                        </div>
+
+                                        <div>
                                             <span>Original Fee</span>
                                             <strong>
-                                                {formatCurrency(selectedInvoice.originalFee)}
+                                                {formatCurrency(selectedView.originalFee)}
                                             </strong>
                                         </div>
 
                                         <div>
                                             <span>Discount</span>
                                             <strong>
-                                                {selectedInvoice.discountPercentage}%
+                                                {selectedView.discountPercentage}%
                                             </strong>
                                         </div>
 
                                         <div>
                                             <span>Discount Amount</span>
                                             <strong>
-                                                {formatCurrency(selectedInvoice.discountAmount)}
+                                                {formatCurrency(selectedView.discountAmount)}
                                             </strong>
                                         </div>
 
                                         <div>
-                                            <span>Final Amount</span>
+                                            <span>Final Charge / Amount Due</span>
                                             <strong>
-                                                {formatCurrency(selectedInvoice.amountDue)}
+                                                {formatCurrency(selectedView.charge)}
                                             </strong>
                                         </div>
 
                                         <div>
-                                            <span>Amount Paid</span>
+                                            <span>Verified Amount</span>
                                             <strong>
-                                                {formatCurrency(selectedInvoice.amountPaid)}
+                                                {formatCurrency(selectedView.verifiedAmount)}
                                             </strong>
                                         </div>
 
                                         <div>
                                             <span>Outstanding Balance</span>
                                             <strong className="invoice-balance">
-                                                {formatCurrency(selectedInvoice.balanceDue)}
+                                                {formatCurrency(selectedView.outstandingBalance)}
                                             </strong>
                                         </div>
 
-                                    </div>
-                                </div>
+                                        <div>
+                                            <span>Refund Entitlement</span>
+                                            <strong>
+                                                {formatCurrency(selectedView.refundEntitlement)}
+                                            </strong>
+                                        </div>
 
-                                {Number(selectedInvoice.balanceDue) > 0 && (
-                                    <div className="invoice-payment-card">
+                                        <div>
+                                            <span>Refund Percentage</span>
+                                            <strong>
+                                                {selectedView.refundPercentage === undefined
+                                                    ? 'Not available'
+                                                    : `${selectedView.refundPercentage}%`}
+                                            </strong>
+                                        </div>
 
-                                        <h3>Submit Payment</h3>
+                                        <div>
+                                            <span>Refund Installments Paid</span>
+                                            <strong>
+                                                {formatCurrency(selectedView.refundPaid)}
+                                            </strong>
+                                        </div>
 
-                                        {!isPaymentAuthorized ? (
-                                            <p>
-                                                Only the original team captain or
-                                                authorized participant can submit
-                                                payment for this invoice.
-                                            </p>
-                                        ) : hasPendingPayment ? (
-                                            <p>
-                                                Your payment submission is awaiting
-                                                Admin review. You can submit another
-                                                payment after it has been reviewed.
-                                            </p>
-                                        ) : (
+                                        <div>
+                                            <span>Refund Still Due</span>
+                                            <strong>
+                                                {formatCurrency(selectedView.refundDue)}
+                                            </strong>
+                                        </div>
+
+                                        {selectedView.isVoided && (
                                             <>
-                                                <p>
-                                                    Submit your simulated payment
-                                                    for Admin verification.
-                                                </p>
+                                                <div>
+                                                    <span>Voided At</span>
+                                                    <strong>
+                                                        {formatDate(selectedView.voidedAt)}
+                                                    </strong>
+                                                </div>
 
-                                                <form
-                                                    onSubmit={handleSubmit(handlePaymentSubmit)}
-                                                    className="invoice-payment-form"
-                                                >
-
-                                                    <div className="invoice-form-group">
-                                                        <label htmlFor="amount">
-                                                            Payment Amount (PKR)
-                                                        </label>
-
-                                                        <input
-                                                            id="amount"
-                                                            type="number"
-                                                            min="1"
-                                                            max={selectedInvoice.balanceDue}
-                                                            step="1"
-                                                            placeholder="Enter payment amount"
-                                                            {...register('amount', {
-                                                                valueAsNumber: true
-                                                            })}
-                                                        />
-
-                                                        {errors.amount && (
-                                                            <span className="invoice-field-error">
-                                                                {errors.amount.message}
-                                                            </span>
-                                                        )}
-                                                    </div>
-
-                                                    <div className="invoice-form-group">
-                                                        <label htmlFor="reference">
-                                                            Payment Reference
-                                                        </label>
-
-                                                        <input
-                                                            id="reference"
-                                                            type="text"
-                                                            maxLength="100"
-                                                            placeholder="Enter a unique payment reference"
-                                                            {...register('reference')}
-                                                        />
-
-                                                        {errors.reference && (
-                                                            <span className="invoice-field-error">
-                                                                {errors.reference.message}
-                                                            </span>
-                                                        )}
-                                                    </div>
-
-                                                    <button
-                                                        type="submit"
-                                                        className="invoice-submit-button"
-                                                        disabled={isSubmitting}
-                                                    >
-                                                        {isSubmitting
-                                                            ? 'Submitting...'
-                                                            : 'Submit Payment'}
-                                                    </button>
-
-                                                </form>
+                                                <div>
+                                                    <span>Void Reason</span>
+                                                    <strong>
+                                                        {selectedView.voidReason || 'No reason provided.'}
+                                                    </strong>
+                                                </div>
                                             </>
                                         )}
+
                                     </div>
-                                )}
+
+                                    {selectedView.isVoided ? (
+                                        <p className="invoice-statement-note invoice-statement-note-voided">
+                                            This statement has been voided
+                                            {selectedView.voidReason
+                                                ? `: ${selectedView.voidReason}`
+                                                : ''}
+                                            . No further payment is due on it;
+                                            any refund still due is shown above.
+                                        </p>
+                                    ) : selectedView.isSettled && (
+                                        <p className="invoice-statement-note">
+                                            {selectedView.charge === 0
+                                                ? 'This invoice is settled with a zero charge. No payment is due.'
+                                                : 'This invoice is settled. No outstanding balance remains.'}
+                                        </p>
+                                    )}
+                                </div>
+
+                                <div className="invoice-payment-card">
+
+                                    <h3>Submit Payment</h3>
+
+                                    {selectedView.isVoided ? (
+                                        <p className="invoice-payment-state">
+                                            This invoice has been voided
+                                            {selectedView.voidReason
+                                                ? ` (${selectedView.voidReason})`
+                                                : ''}
+                                            , so no payment can be submitted for it.
+                                        </p>
+                                    ) : selectedView.isSettled ||
+                                        selectedView.outstandingBalance <= 0 ? (
+                                        <p className="invoice-payment-state">
+                                            {selectedView.charge === 0
+                                                ? 'This invoice is settled with a zero charge. No payment is due.'
+                                                : 'This invoice is settled. No outstanding balance remains, so no payment can be submitted.'}
+                                        </p>
+                                    ) : !isPaymentAuthorized ? (
+                                        <p>
+                                            Only the original team captain or
+                                            authorized participant can submit
+                                            payment for this invoice.
+                                        </p>
+                                    ) : hasPendingPayment ? (
+                                        <p>
+                                            Your payment submission is awaiting
+                                            Admin review. You can submit another
+                                            payment after it has been reviewed.
+                                        </p>
+                                    ) : (
+                                        <>
+                                            <p>
+                                                Submit your simulated payment
+                                                for Admin verification.
+                                            </p>
+
+                                            <form
+                                                onSubmit={handleSubmit(handlePaymentSubmit)}
+                                                className="invoice-payment-form"
+                                            >
+
+                                                <div className="invoice-form-group">
+                                                    <label htmlFor="amount">
+                                                        Payment Amount (PKR)
+                                                    </label>
+
+                                                    <input
+                                                        id="amount"
+                                                        type="number"
+                                                        min="1"
+                                                        max={selectedView.outstandingBalance}
+                                                        step="1"
+                                                        placeholder="Enter payment amount"
+                                                        disabled={isSubmitting}
+                                                        {...register('amount', {
+                                                            valueAsNumber: true
+                                                        })}
+                                                    />
+
+                                                    {errors.amount && (
+                                                        <span className="invoice-field-error">
+                                                            {errors.amount.message}
+                                                        </span>
+                                                    )}
+                                                </div>
+
+                                                <div className="invoice-form-group">
+                                                    <label htmlFor="reference">
+                                                        Payment Reference
+                                                    </label>
+
+                                                    <input
+                                                        id="reference"
+                                                        type="text"
+                                                        maxLength="100"
+                                                        placeholder="Enter a unique payment reference"
+                                                        disabled={isSubmitting}
+                                                        {...register('reference')}
+                                                    />
+
+                                                    {errors.reference && (
+                                                        <span className="invoice-field-error">
+                                                            {errors.reference.message}
+                                                        </span>
+                                                    )}
+                                                </div>
+
+                                                <button
+                                                    type="submit"
+                                                    className="invoice-submit-button"
+                                                    disabled={isSubmitting}
+                                                >
+                                                    {isSubmitting
+                                                        ? 'Submitting...'
+                                                        : 'Submit Payment'}
+                                                </button>
+
+                                            </form>
+                                        </>
+                                    )}
+                                </div>
 
                                 <div className="invoice-history-card">
 
@@ -593,33 +1063,69 @@ function Invoices() {
                                                         <th>Submitted</th>
                                                         <th>Status</th>
                                                         <th>Review Date</th>
+                                                        <th>Notes</th>
                                                     </tr>
                                                 </thead>
 
                                                 <tbody>
-                                                    {payments.map(payment => (
-                                                        <tr key={payment._id}>
-                                                            <td>{payment.reference}</td>
+                                                    {payments.map(payment => {
+                                                        const cancellationLabel =
+                                                            getCancellationLabel(payment);
 
-                                                            <td>
-                                                                {formatCurrency(payment.amount)}
-                                                            </td>
+                                                        return (
+                                                            <tr key={payment._id}>
+                                                                <td>{payment.reference}</td>
 
-                                                            <td>
-                                                                {formatDate(payment.submittedAt)}
-                                                            </td>
+                                                                <td>
+                                                                    {formatCurrency(payment.amount)}
+                                                                </td>
 
-                                                            <td>
-                                                                <span className={`invoice-status ${getStatusClass(payment.status)}`}>
-                                                                    {payment.status}
-                                                                </span>
-                                                            </td>
+                                                                <td>
+                                                                    {formatDate(payment.submittedAt)}
+                                                                </td>
 
-                                                            <td>
-                                                                {formatDate(payment.reviewedAt)}
-                                                            </td>
-                                                        </tr>
-                                                    ))}
+                                                                <td>
+                                                                    <span className={`invoice-status ${getStatusClass(payment.status)}`}>
+                                                                        {payment.status}
+                                                                    </span>
+                                                                </td>
+
+                                                                <td>
+                                                                    {formatDate(payment.reviewedAt)}
+                                                                </td>
+
+                                                                <td className="invoice-history-notes">
+                                                                    {cancellationLabel && (
+                                                                        <span className="invoice-context-label">
+                                                                            {cancellationLabel}
+                                                                        </span>
+                                                                    )}
+
+                                                                    {payment.status === 'Rejected' && (
+                                                                        <span>
+                                                                            Rejection reason:{' '}
+                                                                            {payment.rejectionReason || 'No reason provided.'}
+                                                                        </span>
+                                                                    )}
+
+                                                                    {payment.status === 'Voided' && (
+                                                                        <span>
+                                                                            Void reason:{' '}
+                                                                            {payment.voidReason || 'No reason provided.'}
+                                                                            {payment.voidedAt
+                                                                                ? ` (${formatDate(payment.voidedAt)})`
+                                                                                : ''}
+                                                                        </span>
+                                                                    )}
+
+                                                                    {!cancellationLabel &&
+                                                                        payment.status !== 'Rejected' &&
+                                                                        payment.status !== 'Voided' &&
+                                                                        '—'}
+                                                                </td>
+                                                            </tr>
+                                                        );
+                                                    })}
                                                 </tbody>
                                             </table>
                                         </div>
@@ -639,6 +1145,62 @@ function Invoices() {
                                                         </p>
                                                     </div>
                                                 ))}
+                                        </div>
+                                    )}
+
+                                </div>
+
+                                <div className="invoice-history-card invoice-refund-card">
+
+                                    <h3>Refund Installments</h3>
+
+                                    <p className="invoice-refund-summary">
+                                        Refund entitlement:{' '}
+                                        {formatCurrency(selectedView.refundEntitlement)}
+                                        {' · '}Paid in installments:{' '}
+                                        {formatCurrency(selectedView.refundPaid)}
+                                        {' · '}Refund still due:{' '}
+                                        {formatCurrency(selectedView.refundDue)}
+                                    </p>
+
+                                    {refunds.length === 0 ? (
+                                        <p className="invoice-history-empty">
+                                            No refund installments have been recorded yet.
+                                        </p>
+                                    ) : (
+                                        <div className="invoice-history-table-wrapper">
+                                            <table className="invoice-history-table">
+                                                <thead>
+                                                    <tr>
+                                                        <th>Transaction ID</th>
+                                                        <th>Amount</th>
+                                                        <th>Reason</th>
+                                                        <th>Recorded</th>
+                                                    </tr>
+                                                </thead>
+
+                                                <tbody>
+                                                    {refunds.map((refund, index) => (
+                                                        <tr key={refund._id || refund.transactionId || index}>
+                                                            <td>
+                                                                {refund.transactionId || 'Not available'}
+                                                            </td>
+
+                                                            <td>
+                                                                {formatCurrency(refund.amount)}
+                                                            </td>
+
+                                                            <td className="invoice-history-notes">
+                                                                {refund.reason || 'No reason provided.'}
+                                                            </td>
+
+                                                            <td>
+                                                                {formatDate(refund.recordedAt || refund.createdAt)}
+                                                            </td>
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                            </table>
                                         </div>
                                     )}
 

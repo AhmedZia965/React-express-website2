@@ -179,3 +179,127 @@
         align-items: flex-start;
     }
 }
+/* SECTION 5: PAYMENT HISTORY */
+
+.payments-history-section {
+    margin-top: 45px;
+}
+
+.payments-history-table {
+    min-width: 1250px;
+}
+
+.payments-history-filters {
+    display: flex;
+    align-items: flex-end;
+    gap: 14px;
+    flex-wrap: wrap;
+    margin-bottom: 22px;
+}
+
+.payments-filter-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.payments-filter-group label {
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.payments-filter-group select,
+.payments-filter-group input {
+    padding: 11px 13px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    outline: none;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 13px;
+}
+
+.payments-filter-group select:focus,
+.payments-filter-group input:focus {
+    border-color: var(--accent-primary);
+}
+
+.payments-filter-search {
+    flex: 1 1 280px;
+}
+
+.payments-filter-search input {
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.payments-status {
+    display: inline-block;
+    padding: 6px 10px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.payments-status-verified {
+    background: rgba(34, 197, 94, 0.12);
+    color: #22c55e;
+}
+
+.payments-status-pending {
+    background: rgba(59, 130, 246, 0.12);
+    color: #3b82f6;
+}
+
+.payments-status-rejected {
+    background: rgba(239, 68, 68, 0.12);
+    color: #ef4444;
+}
+
+.payments-status-voided {
+    background: rgba(156, 163, 175, 0.2);
+    color: var(--text-secondary);
+    text-decoration: line-through;
+}
+
+.payments-status-default {
+    background: rgba(156, 163, 175, 0.15);
+    color: var(--text-secondary);
+}
+
+.payments-context-label {
+    display: block;
+    margin-top: 6px;
+    color: #eab308;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.5;
+}
+
+.payments-entry-id {
+    overflow-wrap: anywhere;
+}
+
+.payments-review-note {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 170px;
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+@media (max-width: 600px) {
+    .payments-history-filters {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .payments-history-filters button {
+        width: 100%;
+    }
+}

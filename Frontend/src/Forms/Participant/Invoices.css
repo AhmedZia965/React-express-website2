@@ -509,3 +509,81 @@
         flex-direction: column;
     }
 }
+/* SECTION 5: STATEMENT GROUPS, REFUNDS, VOIDED/SETTLED STATES */
+
+.invoice-statement-group {
+    margin-bottom: 35px;
+}
+
+.invoice-subsection-heading h3 {
+    margin: 0 0 8px;
+    font-size: 18px;
+}
+
+.invoice-section-empty {
+    padding: 25px;
+}
+
+.invoice-section-empty p {
+    margin: 0;
+}
+
+.invoice-status-voided {
+    background: rgba(156, 163, 175, 0.2);
+    color: var(--text-secondary);
+    text-decoration: line-through;
+}
+
+.invoice-status-note {
+    display: block;
+    margin-top: 6px;
+    color: var(--text-secondary);
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.invoice-statement-note {
+    margin: 23px 0 0;
+    padding: 13px 15px;
+    border-radius: 8px;
+    background: rgba(34, 197, 94, 0.1);
+    border: 1px solid rgba(34, 197, 94, 0.35);
+    color: var(--text-primary);
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.invoice-statement-note-voided {
+    background: rgba(156, 163, 175, 0.12);
+    border-color: var(--border-color);
+}
+
+.invoice-payment-state {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 13px;
+    line-height: 1.7;
+}
+
+.invoice-history-notes {
+    white-space: normal;
+    min-width: 180px;
+    line-height: 1.6;
+}
+
+.invoice-history-notes > span {
+    display: block;
+}
+
+.invoice-context-label {
+    color: #eab308;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.invoice-refund-summary {
+    margin: 0 0 20px;
+    color: var(--text-secondary);
+    font-size: 13px;
+    line-height: 1.7;
+}

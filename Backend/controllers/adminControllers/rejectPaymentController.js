@@ -2,82 +2,61 @@ import mongoose from "mongoose";
 
 import Payment from "../../models/Payment.js";
 import Invoice from "../../models/Invoice.js";
-import Festival from "../../models/Festival.js";
 import Notification from "../../models/Notification.js";
+import {
+    auditPaymentOperation,
+    createPaymentError,
+    lockFestivalForPayment,
+    paymentSummary,
+    sendPaymentError
+} from "../../utils/paymentOperations.js";
 
 const rejectPayment = async (req, res) => {
     const session = await mongoose.startSession();
 
     try {
         const { paymentId } = req.params;
-        const { reason } = req.body;
+        const { reason } = req.body || {};
 
         if (!mongoose.Types.ObjectId.isValid(paymentId)) {
-            return res.status(400).json({
-                success: false,
-                message: "Invalid payment ID."
-            });
+            throw createPaymentError(
+                "Invalid payment ID.",
+                400,
+                "INVALID_PAYMENT_ID"
+            );
         }
 
         if (typeof reason !== "string" || !reason.trim()) {
-            return res.status(400).json({
-                success: false,
-                message: "A rejection reason is required."
-            });
+            throw createPaymentError(
+                "A rejection reason is required.",
+                400,
+                "REJECTION_REASON_REQUIRED"
+            );
         }
 
         const rejectionReason = reason.trim();
 
         if (rejectionReason.length > 500) {
-            return res.status(400).json({
-                success: false,
-                message: "Rejection reason cannot exceed 500 characters."
-            });
+            throw createPaymentError(
+                "Rejection reason cannot exceed 500 characters.",
+                400,
+                "REJECTION_REASON_TOO_LONG"
+            );
         }
 
         let responseData;
+        let idempotentReplay = false;
 
         await session.withTransaction(async () => {
+            const { currentTime } = await lockFestivalForPayment(session);
 
-            // Lock financial operations against simultaneous changes.
-            const festivalLock = await Festival.updateOne(
-                { _id: "UNIVERSITY_TECH_FESTIVAL" },
-                { $inc: { registrationVersion: 1 } },
-                { session }
-            );
-
-            if (festivalLock.matchedCount !== 1) {
-                throw new Error("Festival has not been configured.");
-            }
-
-            const festival = await Festival.findById(
-                "UNIVERSITY_TECH_FESTIVAL"
-            ).session(session);
-
-            if (!festival) {
-                throw new Error("Festival has not been configured.");
-            }
-
-            const currentTime = festival.festivalClock;
-
-            if (
-                !currentTime ||
-                Number.isNaN(new Date(currentTime).getTime())
-            ) {
-                throw new Error("Festival clock is unavailable.");
-            }
-
-            const payment = await Payment.findById(
-                paymentId
-            ).session(session);
+            const payment = await Payment.findById(paymentId).session(session);
 
             if (!payment) {
-                throw new Error("Payment not found.");
-            }
-
-            if (payment.status !== "Pending") {
-                throw new Error(
-                    "This payment has already been reviewed."
+                throw createPaymentError(
+                    "Payment not found.",
+                    404,
+                    "PAYMENT_NOT_FOUND"
                 );
             }
 
@@ -86,19 +65,108 @@ const rejectPayment = async (req, res) => {
             ).session(session);
 
             if (!invoice) {
-                throw new Error("Invoice not found.");
+                throw createPaymentError(
+                    "Invoice not found.",
+                    404,
+                    "INVOICE_NOT_FOUND"
+                );
             }
 
-            // Rejection does not change the invoice balance.
+            // Repeating the identical rejection returns the recorded
+            // outcome; a different reason cannot rewrite history.
+            if (payment.status === "Rejected") {
+                if (payment.rejectionReason === rejectionReason) {
+                    idempotentReplay = true;
+                    responseData = paymentSummary(payment, invoice, {
+                        idempotentReplay: true
+                    });
+                    return;
+                }
+
+                throw createPaymentError(
+                    "This payment has already been reviewed.",
+                    409,
+                    "PAYMENT_ALREADY_REVIEWED",
+                    { payment: paymentSummary(payment, invoice) }
+                );
+            }
+
+            if (payment.status === "Voided") {
+                throw createPaymentError(
+                    "This payment has been voided and cannot be rejected.",
+                    409,
+                    "PAYMENT_VOIDED",
+                    { payment: paymentSummary(payment, invoice) }
+                );
+            }
+
+            if (payment.status !== "Pending") {
+                throw createPaymentError(
+                    "This payment has already been reviewed.",
+                    409,
+                    "PAYMENT_ALREADY_REVIEWED",
+                    { payment: paymentSummary(payment, invoice) }
+                );
+            }
+
+            if (invoice.isVoided || invoice.status === "Voided") {
+                throw createPaymentError(
+                    "This invoice has been voided and its payments cannot be reviewed.",
+                    409,
+                    "INVOICE_VOIDED",
+                    { payment: paymentSummary(payment, invoice) }
+                );
+            }
+
+            if (invoice.status === "Paid" || invoice.balanceDue <= 0) {
+                throw createPaymentError(
+                    "This invoice has already been settled.",
+                    409,
+                    "INVOICE_SETTLED",
+                    { payment: paymentSummary(payment, invoice) }
+                );
+            }
+
+            const before = {
+                paymentStatus: payment.status,
+                invoiceStatus: invoice.status,
+                amountPaid: invoice.amountPaid,
+                balanceDue: invoice.balanceDue,
+                reviewedAt: payment.reviewedAt,
+                reviewedBy: payment.reviewedBy,
+                rejectionReason: payment.rejectionReason
+            };
+
+            // Rejection does not change the invoice balance, and the
+            // reference stays reserved: a replacement submission needs a
+            // fresh reference.
             payment.status = "Rejected";
             payment.reviewedAt = currentTime;
             payment.reviewedBy = req.user._id;
             payment.rejectionReason = rejectionReason;
-
             await payment.save({ session });
 
-            // Notify everyone entitled to access this invoice.
-            const notifications = invoice.participants.map(recipient => ({
+            await auditPaymentOperation({
+                actor: req.user._id,
+                action: "PaymentRejected",
+                payment,
+                invoice,
+                occurredAt: currentTime,
+                before,
+                after: {
+                    paymentStatus: payment.status,
+                    invoiceStatus: invoice.status,
+                    amountPaid: invoice.amountPaid,
+                    balanceDue: invoice.balanceDue,
+                    reviewedAt: payment.reviewedAt,
+                    reviewedBy: payment.reviewedBy,
+                    rejectionReason: payment.rejectionReason
+                },
+                details: { rejectionReason },
+                session
+            });
+
+            const notifications = invoice.participants.map((recipient) => ({
                 recipient,
                 actor: req.user._id,
                 event: invoice.event,
@@ -123,35 +191,28 @@ const rejectPayment = async (req, res) => {
             }));
 
             if (notifications.length > 0) {
-                await Notification.create(notifications, { session, ordered: true });
+                await Notification.create(
+                    notifications,
+                    { session, ordered: true }
+                );
             }
 
-            responseData = {
-                paymentId: payment._id,
-                invoiceId: invoice._id,
-                paymentStatus: payment.status,
-                amount: payment.amount,
-                reference: payment.reference,
-                rejectionReason: payment.rejectionReason,
-                reviewedAt: payment.reviewedAt,
-                balanceDue: invoice.balanceDue
-            };
+            responseData = paymentSummary(payment, invoice);
         });
 
         return res.status(200).json({
             success: true,
-            message: "Payment rejected successfully.",
+            message: idempotentReplay
+                ? "This payment was already rejected."
+                : "Payment rejected successfully.",
+            idempotentReplay,
             payment: responseData
         });
-
     } catch (error) {
-        console.error("Reject payment error:", error);
-
-        return res.status(400).json({
-            success: false,
-            message: error.message || "Failed to reject payment."
-        });
-
+        if (!error.statusCode) {
+            console.error("Reject payment error:", error);
+        }
+        return sendPaymentError(res, error, "Failed to reject payment.");
     } finally {
         await session.endSession();
     }

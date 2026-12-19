@@ -2,135 +2,192 @@ import mongoose from "mongoose";
 
 import Invoice from "../../models/Invoice.js";
 import Payment from "../../models/Payment.js";
-import Festival from "../../models/Festival.js";
 import Notification from "../../models/Notification.js";
+import {
+    auditPaymentOperation,
+    createPaymentError,
+    lockFestivalForPayment,
+    paymentSummary,
+    sendPaymentError
+} from "../../utils/paymentOperations.js";
+
+const isIdenticalSubmission = (payment, invoice, userId, amount) =>
+    payment &&
+    payment.invoice.toString() === invoice._id.toString() &&
+    payment.entry.toString() === invoice.entry.toString() &&
+    payment.participant.toString() === userId.toString() &&
+    payment.amount === amount;
 
 const submitPayment = async (req, res) => {
     const session = await mongoose.startSession();
 
     try {
         const { invoiceId } = req.params;
-        const { amount, reference } = req.body;
+        const { amount, reference } = req.body || {};
 
         if (!mongoose.Types.ObjectId.isValid(invoiceId)) {
-            return res.status(400).json({
-                success: false,
-                message: "Invalid invoice ID."
-            });
+            throw createPaymentError(
+                "Invalid invoice ID.",
+                400,
+                "INVALID_INVOICE_ID"
+            );
         }
 
-        // Validate payment amount.
+        if (typeof amount === "boolean" ||
+            amount === null ||
+            amount === undefined ||
+            Array.isArray(amount)) {
+            throw createPaymentError(
+                "Payment amount must be a positive whole number.",
+                400,
+                "INVALID_PAYMENT_AMOUNT"
+            );
+        }
+
         const paymentAmount = Number(amount);
 
-        if (
-            !Number.isSafeInteger(paymentAmount) ||
-            paymentAmount <= 0
-        ) {
-            return res.status(400).json({
-                success: false,
-                message: "Payment amount must be a positive whole number."
-            });
+        if (!Number.isSafeInteger(paymentAmount) || paymentAmount <= 0) {
+            throw createPaymentError(
+                "Payment amount must be a positive whole number.",
+                400,
+                "INVALID_PAYMENT_AMOUNT"
+            );
         }
 
-        // Validate and normalize the payment reference.
         if (typeof reference !== "string") {
-            return res.status(400).json({
-                success: false,
-                message: "Payment reference is required."
-            });
+            throw createPaymentError(
+                "Payment reference is required.",
+                400,
+                "PAYMENT_REFERENCE_REQUIRED"
+            );
         }
 
         const trimmedReference = reference.trim();
 
-        if (
-            trimmedReference.length === 0 ||
-            trimmedReference.length > 100
-        ) {
-            return res.status(400).json({
-                success: false,
-                message: "Payment reference must contain 1 to 100 characters."
-            });
+        if (trimmedReference.length === 0 ||
+            trimmedReference.length > 100) {
+            throw createPaymentError(
+                "Payment reference must contain 1 to 100 characters.",
+                400,
+                "INVALID_PAYMENT_REFERENCE"
+            );
         }
 
+        // References are unique across the festival after trimming and
+        // ignoring case, including after rejection or voiding.
         const normalizedReference = trimmedReference.toLowerCase();
 
         let responseData;
+        let idempotentReplay = false;
 
         await session.withTransaction(async () => {
+            const { currentTime } = await lockFestivalForPayment(session);
 
-            // Lock the festival against simultaneous payment submissions.
-            const festivalLock = await Festival.updateOne(
-                { _id: "UNIVERSITY_TECH_FESTIVAL" },
-                { $inc: { registrationVersion: 1 } },
-                { session }
-            );
-
-            if (festivalLock.matchedCount !== 1) {
-                throw new Error("Festival has not been configured.");
-            }
-
-            const festival = await Festival.findById(
-                "UNIVERSITY_TECH_FESTIVAL"
-            ).session(session);
-
-            if (!festival) {
-                throw new Error("Festival has not been configured.");
-            }
-
-            const currentTime = festival.festivalClock;
-
-            if (
-                !currentTime ||
-                Number.isNaN(new Date(currentTime).getTime())
-            ) {
-                throw new Error("Festival clock is unavailable.");
-            }
-
-            const invoice = await Invoice.findById(
-                invoiceId
-            ).session(session);
+            const invoice = await Invoice.findById(invoiceId).session(session);
 
             if (!invoice) {
-                throw new Error("Invoice not found.");
+                throw createPaymentError(
+                    "Invoice not found.",
+                    404,
+                    "INVOICE_NOT_FOUND"
+                );
             }
 
-            // Only the participant or original team captain may pay.
-            if (
-                !invoice.paymentAuthorizedUser ||
+            // Only the workshop entrant or the captain recorded at
+            // confirmation may pay. This is checked before reference
+            // existence is revealed.
+            if (!invoice.paymentAuthorizedUser ||
                 invoice.paymentAuthorizedUser.toString() !==
-                req.user._id.toString()
-            ) {
-                throw new Error(
-                    "You are not authorized to submit payment for this invoice."
+                    req.user._id.toString()) {
+                throw createPaymentError(
+                    "You are not authorized to submit payment for this invoice.",
+                    403,
+                    "PAYMENT_NOT_AUTHORIZED"
                 );
             }
 
-            if (
-                invoice.status === "Paid" ||
-                invoice.balanceDue <= 0
-            ) {
-                throw new Error("This invoice has already been paid.");
-            }
+            // Identical retry (same entry, payer, reference and amount)
+            // returns the one recorded outcome without repeating
+            // financial, audit or notification effects — even if that
+            // payment has since been verified, rejected or voided.
+            const existingWithReference = await Payment.findOne({
+                normalizedReference
+            }).session(session);
 
-                      if (paymentAmount !== invoice.balanceDue) {
-                throw new Error(
-                    `Payment must be for the entire outstanding balance of PKR ${invoice.balanceDue}.`
+            if (existingWithReference) {
+                if (isIdenticalSubmission(
+                    existingWithReference,
+                    invoice,
+                    req.user._id,
+                    paymentAmount
+                )) {
+                    idempotentReplay = true;
+                    responseData = paymentSummary(
+                        existingWithReference,
+                        invoice,
+                        { idempotentReplay: true }
+                    );
+                    return;
+                }
+
+                throw createPaymentError(
+                    "This payment reference has already been used. Please use a fresh reference.",
+                    409,
+                    "PAYMENT_REFERENCE_TAKEN"
                 );
             }
 
-            // Prevent multiple pending payments for the same invoice.
+            if (invoice.isVoided || invoice.status === "Voided") {
+                throw createPaymentError(
+                    "This invoice has been voided and cannot accept payments.",
+                    409,
+                    "INVOICE_VOIDED"
+                );
+            }
+
+            if (invoice.status === "Paid" || invoice.balanceDue <= 0) {
+                throw createPaymentError(
+                    "This invoice has already been paid.",
+                    409,
+                    "INVOICE_SETTLED"
+                );
+            }
+
+            if (paymentAmount !== invoice.balanceDue) {
+                throw createPaymentError(
+                    `Payment must be for the entire outstanding balance of PKR ${invoice.balanceDue}.`,
+                    409,
+                    "PAYMENT_AMOUNT_MISMATCH",
+                    { balanceDue: invoice.balanceDue }
+                );
+            }
+
             const existingPendingPayment = await Payment.findOne({
                 invoice: invoice._id,
                 status: "Pending"
             }).session(session);
 
             if (existingPendingPayment) {
-                throw new Error(
-                    "A payment for this invoice is already awaiting review."
+                throw createPaymentError(
+                    "A payment for this invoice is already awaiting review.",
+                    409,
+                    "PAYMENT_ALREADY_PENDING",
+                    {
+                        payment: paymentSummary(
+                            existingPendingPayment,
+                            invoice
+                        )
+                    }
                 );
             }
 
-            // Create the payment submission.
+            const before = {
+                paymentStatus: null,
+                invoiceStatus: invoice.status,
+                amountPaid: invoice.amountPaid,
+                balanceDue: invoice.balanceDue
+            };
+
             const [payment] = await Payment.create(
                 [{
                     invoice: invoice._id,
@@ -146,8 +203,24 @@ const submitPayment = async (req, res) => {
                 { session }
             );
 
-            // Notify everyone entitled to access this invoice.
-            const notifications = invoice.participants.map(recipient => ({
+            await auditPaymentOperation({
+                actor: req.user._id,
+                action: "PaymentSubmitted",
+                payment,
+                invoice,
+                occurredAt: currentTime,
+                before,
+                after: {
+                    paymentStatus: payment.status,
+                    invoiceStatus: invoice.status,
+                    amountPaid: invoice.amountPaid,
+                    balanceDue: invoice.balanceDue,
+                    submittedAt: payment.submittedAt
+                },
+                session
+            });
+
+            const notifications = invoice.participants.map((recipient) => ({
                 recipient,
                 actor: req.user._id,
                 event: invoice.event,
@@ -170,40 +243,98 @@ const submitPayment = async (req, res) => {
             }));
 
             if (notifications.length > 0) {
-                await Notification.create(notifications, { session, ordered: true });
+                await Notification.create(
+                    notifications,
+                    { session, ordered: true }
+                );
             }
 
-            responseData = {
-                paymentId: payment._id,
-                invoiceId: invoice._id,
-                amount: payment.amount,
-                reference: payment.reference,
-                status: payment.status,
-                submittedAt: payment.submittedAt
-            };
+            responseData = paymentSummary(payment, invoice);
         });
 
-        return res.status(201).json({
+        return res.status(idempotentReplay ? 200 : 201).json({
             success: true,
-            message: "Payment submitted successfully. It is awaiting admin review.",
+            message: idempotentReplay
+                ? "This payment submission was already recorded."
+                : "Payment submitted successfully. It is awaiting admin review.",
+            idempotentReplay,
             payment: responseData
         });
-
     } catch (error) {
-        console.error("Submit payment error:", error);
-
+        // Unique-index races that escape transaction serialization are
+        // reconciled against the recorded payment instead of being
+        // reported as an ambiguous duplicate.
         if (error.code === 11000) {
-            return res.status(409).json({
-                success: false,
-                message: "This payment reference has already been used, or a payment is already pending."
-            });
+            try {
+                const normalizedReference =
+                    String(req.body?.reference || "").trim().toLowerCase();
+                const recorded = await Payment.findOne({
+                    normalizedReference
+                });
+
+                if (recorded &&
+                    recorded.invoice.toString() === req.params.invoiceId &&
+                    recorded.participant.toString() ===
+                        req.user._id.toString() &&
+                    recorded.amount === Number(req.body?.amount)) {
+                    const invoice = await Invoice.findById(recorded.invoice);
+                    return res.status(200).json({
+                        success: true,
+                        message:
+                            "This payment submission was already recorded.",
+                        idempotentReplay: true,
+                        payment: paymentSummary(recorded, invoice, {
+                            idempotentReplay: true
+                        })
+                    });
+                }
+
+                if (recorded) {
+                    return sendPaymentError(
+                        res,
+                        createPaymentError(
+                            "This payment reference has already been used. Please use a fresh reference.",
+                            409,
+                            "PAYMENT_REFERENCE_TAKEN"
+                        ),
+                        "Failed to submit payment."
+                    );
+                }
+
+                const pending = await Payment.findOne({
+                    invoice: req.params.invoiceId,
+                    status: "Pending"
+                });
+
+                if (pending) {
+                    return sendPaymentError(
+                        res,
+                        createPaymentError(
+                            "A payment for this invoice is already awaiting review.",
+                            409,
+                            "PAYMENT_ALREADY_PENDING",
+                            { payment: paymentSummary(pending) }
+                        ),
+                        "Failed to submit payment."
+                    );
+                }
+            } catch (reconcileError) {
+                console.error(
+                    "Submit payment reconciliation error:",
+                    reconcileError
+                );
+            }
         }
 
-        return res.status(400).json({
-            success: false,
-            message: error.message || "Failed to submit payment."
-        });
+        if (!error.statusCode) {
+            console.error("Submit payment error:", error);
+        }
 
+        return sendPaymentError(
+            res,
+            error,
+            "Failed to submit payment."
+        );
     } finally {
         await session.endSession();
     }

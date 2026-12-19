@@ -261,6 +261,113 @@ can only change before registration opens, so it needs no trigger.)
   may still be promoted. A skipped entry is promoted by a later settlement
   once it becomes eligible and a place is free.
 
+
+## Section 5 — Invoices and payments
+
+Every confirmed entry has exactly one invoice, including entries confirmed
+while the event is still unscheduled and entries promoted from the waiting
+list. The charge is fixed at the original confirmation time (for a promoted
+entry, the promotion time — not when it joined the queue) and is never
+recalculated by later moves or duplicate confirmation paths:
+
+- Confirmation strictly before the midpoint of the event registration
+  window (`openingTime`–`closingTime`) gets a 20% discount; confirmation at
+  or after the midpoint pays the full fee.
+- The resulting charge is rounded to the nearest whole rupee, halves up,
+  using exact integer arithmetic. `discountAmount = originalFee - charge`.
+- A zero charge is settled immediately (`status: "Paid"`, zero balance) and
+  accepts no payment.
+- The statement snapshot is the submitted roster (`originalMembers` for
+  teams). Every member on it keeps statement access after withdrawal or
+  cancellation. Only the workshop entrant or the captain recorded at
+  confirmation (`paymentAuthorizedUser`) may submit payment.
+- Payments are simulated; no real payment is involved. A submission must be
+  for the entire outstanding balance. Only one submission may be pending per
+  entry. References are unique across the festival after trimming and
+  ignoring case, including after rejection or voiding, so a replacement
+  submission needs a fresh reference. Settled and voided invoices accept no
+  further payments.
+- An identical submission retry (same entry, payer, reference and amount)
+  returns the one recorded payment with `200` and `idempotentReplay: true`,
+  without repeating financial, audit or notification effects — even if it
+  has since been verified, rejected or voided. Repeating a verification, or
+  a rejection with the same reason, likewise returns the recorded outcome;
+  the opposite decision is rejected with `409`.
+- Simultaneous submissions and simultaneous verify/reject decisions are
+  serialized transactionally: one pending payment and one review decision
+  win, and balances never go negative or exceed the charge.
+- Invoice issue, payment submission, verification and rejection write audit
+  records with actor (System for invoice issue), festival time and
+  before/after values. Audit retrieval is Section 11.
+
+Error responses keep `success: false` and `message`, and add a stable
+`code`: `INVALID_INVOICE_ID`, `INVOICE_NOT_FOUND`,
+`PAYMENT_NOT_AUTHORIZED`, `INVALID_PAYMENT_AMOUNT`,
+`PAYMENT_REFERENCE_REQUIRED`, `INVALID_PAYMENT_REFERENCE`,
+`PAYMENT_REFERENCE_TAKEN`, `PAYMENT_ALREADY_PENDING`,
+`PAYMENT_AMOUNT_MISMATCH`, `INVOICE_SETTLED`, `INVOICE_VOIDED`,
+`INVALID_PAYMENT_ID`, `PAYMENT_NOT_FOUND`, `PAYMENT_ALREADY_REVIEWED`,
+`PAYMENT_VOIDED`, `REJECTION_REASON_REQUIRED`,
+`REJECTION_REASON_TOO_LONG`.
+
+### `GET /api/participant/invoices` (Participant only)
+The caller's statements from the submitted-roster snapshot, including
+withdrawn and cancelled entries. Original invoice fields are preserved;
+each invoice adds `entryStatus`, `verifiedAmount`, `charge`,
+`outstandingBalance`, `isSettled`, `isVoided`, `isPaymentAuthorized`,
+`refundStillDue`, `payments`, `refunds`, `refundInstallments` and a composed
+`statement` object.
+
+### `GET /api/participant/invoices/:invoiceId` (Participant only)
+One statement the caller is entitled to, as
+`{ success, invoice, statement, payments, refunds, refundInstallments }`.
+`statement` contains `originalFee`, `discountPercentage`,
+`discountAmount`, `charge`/`amountDue`, `verifiedAmount`, `amountPaid`,
+`balanceDue`/`outstandingBalance`, `status`, `entryStatus`, `isSettled`,
+`isVoided`, `voidedAt`, `voidReason`, `refundEntitlement`,
+`refundPercentage`, `refundPaid`, `refundInstallmentsTotal`, `refundDue`/
+`refundStillDue`, `confirmedAt`, `issuedAt`, `paymentAuthorizedUser`,
+`isPaymentAuthorized`, `payments` and `refundInstallments`. Each payment
+includes reference, amount, status, submitted/reviewed times, rejection
+reason, voided time/reason and `cancellationContext`
+(`eventCancelled`, `cancelledAt`, `verifiedBeforeCancellation`,
+`pendingAtCancellation`, `label`), distinguishing a payment verified
+before cancellation from one pending at cancellation and voided by it.
+Refund installments include transaction ID, amount, reason and recorded
+time. Invoices the caller is not on the submitted roster for return `404`.
+
+### `POST /api/participant/invoices/:invoiceId/payments` (Participant only)
+Body: `{ amount, reference }`. `201` with the pending payment, or `200`
+with `idempotentReplay: true` for an identical retry. Amount must equal the
+entire outstanding balance (`409 PAYMENT_AMOUNT_MISMATCH` otherwise).
+Only the recorded payer may submit (`403 PAYMENT_NOT_AUTHORIZED`).
+
+### `GET /api/admin/payments/pending` (Admin only)
+Pending submissions, oldest first, with participant, event, entry, invoice
+summary, entry status and cancellation context. Original fields preserved.
+
+### `GET /api/admin/payments` (Admin only)
+Payment history for review context. Optional query parameters: `status`
+(`Pending`, `Verified`, `Rejected`, `Voided`, `All`), `q` (reference,
+entry/event ids, event code/title, team name, participant name/email),
+`entryId`, `eventId`, `invoiceId`, `reference` (trimmed, case-insensitive)
+and `limit` (default 200, maximum 500). Returns
+`{ success, count, total, payments }`, newest first. Full financial reports
+and entry/reference statement lookup are Section 11.
+
+### `PUT /api/admin/payments/:paymentId/verify` (Admin only)
+Verifies a pending payment whose amount equals the entire outstanding
+balance, settles the invoice and notifies the submitted roster. Repeating
+the verification returns the recorded outcome with
+`idempotentReplay: true`. Voided/settled invoices and already-reviewed
+payments are rejected with `409`.
+
+### `PUT /api/admin/payments/:paymentId/reject` (Admin only)
+Body: `{ reason }` (required, maximum 500 characters). Rejection leaves the
+balance unchanged, keeps the reference reserved and notifies the submitted
+roster. Repeating the identical rejection returns the recorded outcome;
+a different reason or the opposite decision is rejected with `409`.
+
 ## Regression baseline and intentional behaviour changes
 
 Baseline: original `main` at `49b1d32`. No backend route, frontend route,
@@ -289,6 +396,14 @@ Intentional changes required by the spec:
   now insert with `ordered: true` — under Mongoose 9 they previously
   failed whenever more than one document was created, which broke every
   team submission with two or more members.
+- Section 5: payment errors add stable `code` values and use `403`/`404`/
+  `409` where the old endpoints returned `400` for everything (messages
+  preserved); identical payment/verify/reject retries return the recorded
+  outcome instead of an error; verification requires the exact outstanding
+  balance (the old partial-payment path is removed); participant invoice
+  responses add the composed `statement` and payment/refund history;
+  `GET /api/admin/payments` history/search is additive and the pending
+  queue endpoint is preserved.
 - Section 3: cancelled events cannot be scheduled/published/unpublished;
   scheduling is frozen once attendance opens; identical schedule
   resubmission is a no-op instead of a version bump plus duplicate

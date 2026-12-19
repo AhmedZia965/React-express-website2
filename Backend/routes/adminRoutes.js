@@ -19,6 +19,7 @@ import updateVenue from "../controllers/adminControllers/updateVenueController.j
 import deleteVenue from "../controllers/adminControllers/deleteVenueController.js";
 
 import getPendingPayments from "../controllers/adminControllers/getPendingPaymentsController.js";
+import getPayments from "../controllers/adminControllers/getPaymentsController.js";
 import verifyPayment from "../controllers/adminControllers/verifyPaymentController.js";
 import rejectPayment from "../controllers/adminControllers/rejectPaymentController.js";
 import recordRefund from "../controllers/adminControllers/recordRefundController.js";
@@ -55,6 +56,7 @@ router.get("/users/search", searchUsers);
 router.get("/users/filter", filterUsers);
 
 // Payment management
+router.get("/payments", getPayments);
 router.get("/payments/pending", getPendingPayments);
 router.put("/payments/:paymentId/verify", verifyPayment);
 router.put("/payments/:paymentId/reject", rejectPayment);
