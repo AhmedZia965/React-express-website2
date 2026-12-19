@@ -78,7 +78,9 @@ const notificationSchema = new mongoose.Schema(
                 "RefundRecorded",
                 "RefundEntitlementUpdated",
                 "EventCancelled",
-                "ResultsPublished"
+                "ResultsPublished",
+                "AppealRuled",
+                "ResultsRevised"
             ],
             required: true
         },

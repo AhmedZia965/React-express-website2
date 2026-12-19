@@ -79,19 +79,36 @@ const formatScore = (value) => {
     return typeof value === 'number' ? value.toFixed(2) : String(value);
 };
 
-const versionNumbersOf = (source) => {
+// A published version may carry its source (for example an appeal
+// ruling); keep it so appeal versions can be labelled as such.
+const versionSourceOf = (item) =>
+    item && typeof item === 'object'
+        ? item.source || item.publicationSource || item.origin || ''
+        : '';
+
+const isAppealSource = (source) =>
+    /appeal/i.test(String(source || ''));
+
+const versionOptionsOf = (source) => {
     const versions = source?.availableVersions;
 
     if (!Array.isArray(versions)) return [];
 
     return versions
-        .map((item) =>
-            item && typeof item === 'object' ? item.version : item
+        .map((item) => ({
+            version:
+                item && typeof item === 'object' ? item.version : item,
+            source: versionSourceOf(item)
+        }))
+        .filter(
+            (item) =>
+                item.version !== null &&
+                item.version !== undefined &&
+                item.version !== ''
         )
-        .filter((item) => item !== null && item !== undefined && item !== '')
-        .map(Number)
-        .filter((item) => Number.isFinite(item))
-        .sort((a, b) => a - b);
+        .map((item) => ({ ...item, version: Number(item.version) }))
+        .filter((item) => Number.isFinite(item.version))
+        .sort((a, b) => a.version - b.version);
 };
 
 function Results() {
@@ -276,9 +293,12 @@ function Results() {
     const rankings = result?.rankings || [];
     const excludedTeams = result?.excludedTeams || [];
 
-    const availableVersions = versionNumbersOf(result).length > 0
-        ? versionNumbersOf(result)
-        : versionNumbersOf(selectedEntry);
+    const availableVersions = versionOptionsOf(result).length > 0
+        ? versionOptionsOf(result)
+        : versionOptionsOf(selectedEntry);
+    const shownVersionIsAppeal = isAppealSource(
+        result?.source || result?.publicationSource || result?.origin
+    );
     const currentVersion =
         result?.currentVersion ??
         selectedEntry?.currentVersion ??
@@ -367,10 +387,16 @@ function Results() {
                                     </option>
                                 ) : (
                                     availableVersions.map((item) => (
-                                        <option key={item} value={item}>
-                                            Version {item}
-                                            {item === currentVersion
+                                        <option
+                                            key={item.version}
+                                            value={item.version}
+                                        >
+                                            Version {item.version}
+                                            {item.version === currentVersion
                                                 ? ' (current)'
+                                                : ''}
+                                            {isAppealSource(item.source)
+                                                ? ' · Appeal'
                                                 : ''}
                                         </option>
                                     ))
@@ -497,6 +523,17 @@ function Results() {
                                                 : ''}
                                         </dd>
                                     </div>
+                                    {shownVersionIsAppeal && (
+                                        <div>
+                                            <dt>Source</dt>
+                                            <dd>
+                                                Appeal ruling
+                                                {shownVersion !== null
+                                                    ? ` — version ${shownVersion}`
+                                                    : ''}
+                                            </dd>
+                                        </div>
+                                    )}
                                     <div>
                                         <dt>Published</dt>
                                         <dd>

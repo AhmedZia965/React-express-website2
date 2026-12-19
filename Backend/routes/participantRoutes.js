@@ -25,6 +25,9 @@ import getMyNotifications from "../controllers/participantControllers/getMyNotif
 import markNotificationRead from "../controllers/participantControllers/markNotificationReadController.js";
 import getMyResults from "../controllers/participantControllers/getMyResultsController.js";
 import getMyRegistrationResult from "../controllers/participantControllers/getMyRegistrationResultController.js";
+import submitAppeal from "../controllers/participantControllers/submitAppealController.js";
+import getMyAppeals from "../controllers/participantControllers/getMyAppealsController.js";
+import getMyRegistrationAppeal from "../controllers/participantControllers/getMyRegistrationAppealController.js";
 
 const router = express.Router();
 
@@ -59,6 +62,10 @@ router.put("/registrations/:registrationId/withdraw", withdrawEntry);
 
 router.get("/results", getMyResults);
 router.get("/registrations/:registrationId/result", getMyRegistrationResult);
+
+router.post("/registrations/:registrationId/appeal", submitAppeal);
+router.get("/appeals", getMyAppeals);
+router.get("/registrations/:registrationId/appeal", getMyRegistrationAppeal);
 
 router.get("/notifications", getMyNotifications);
 router.put("/notifications/:notificationId/read", markNotificationRead);

@@ -346,3 +346,59 @@ export const recordRefund = async (invoiceId, refundData) => {
 
     return response.data;
 };
+
+// Get Appeals Queue (optionally filtered by event, status or search text)
+export const getAdminAppeals = async (filters = {}) => {
+    const params = new URLSearchParams();
+
+    ['event', 'status', 'q'].forEach((key) => {
+        const value = filters?.[key];
+
+        if (value !== undefined && value !== null && String(value).trim() !== '') {
+            params.set(key, String(value).trim());
+        }
+    });
+
+    const queryString = params.toString();
+    const response = await axios.get(
+        `${BASE_URL}/admin/appeals${queryString ? `?${queryString}` : ''}`,
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};
+
+// Get One Appeal With The Current Published Result And Appeal Window
+export const getAdminAppeal = async (appealId) => {
+    const response = await axios.get(
+        `${BASE_URL}/admin/appeals/${appealId}`,
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};
+
+// Rule On An Appeal
+// rulingData: { decision: 'Accepted' | 'Rejected', reasons,
+//               certifiedScore (accepted only), expectedResultVersion }
+export const ruleAdminAppeal = async (appealId, rulingData) => {
+    const response = await axios.put(
+        `${BASE_URL}/admin/appeals/${appealId}/rule`,
+        rulingData,
+        {
+            headers: {
+                Authorization: `Bearer ${getToken()}`
+            }
+        }
+    );
+
+    return response.data;
+};

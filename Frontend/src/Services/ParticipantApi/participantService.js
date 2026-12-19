@@ -285,6 +285,39 @@ export const getMyRegistrationResult = async (registrationId, version) => {
     return response.data;
 };
 
+// Get My Appeals (appeals submitted for my teams' results)
+export const getMyAppeals = async () => {
+    const response = await axios.get(
+        `${BASE_URL}/participant/appeals`,
+        getAuthConfig()
+    );
+
+    return response.data;
+};
+
+// Get Appeal State For One Registration (existing appeal, appeal window,
+// whether the recorded captain may still appeal, and the current result)
+export const getRegistrationAppeal = async (registrationId) => {
+    const response = await axios.get(
+        `${BASE_URL}/participant/registrations/${registrationId}/appeal`,
+        getAuthConfig()
+    );
+
+    return response.data;
+};
+
+// Submit An Appeal Against A Published Criterion Average
+// appealData: { criterion: 'design' | 'execution' | 'impact', grounds }
+export const submitAppeal = async (registrationId, appealData) => {
+    const response = await axios.post(
+        `${BASE_URL}/participant/registrations/${registrationId}/appeal`,
+        appealData,
+        getAuthConfig()
+    );
+
+    return response.data;
+};
+
 // Extract the server's own reason from an axios error or a response payload,
 // tolerating the different shapes the API may use
 // ({ message }, { error }, { reason }, { errors: [...] }, { details }).

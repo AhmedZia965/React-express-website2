@@ -1242,6 +1242,15 @@ function AdminDashboard() {
                                 </div>
                                 <strong>→</strong>
                             </Link>
+
+                            <Link to="/admin/appeals" className="admin-quick-card">
+                                <span>⚖️</span>
+                                <div>
+                                    <h3>Appeals</h3>
+                                    <p>Review team appeals and rule on disputed criterion averages.</p>
+                                </div>
+                                <strong>→</strong>
+                            </Link>
                         </div>
                     </section>
 

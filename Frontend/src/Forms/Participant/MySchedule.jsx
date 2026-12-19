@@ -1,14 +1,20 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useForm } from 'react-hook-form';
+import { z } from 'zod';
+import { zodResolver } from '@hookform/resolvers/zod';
 
 import Navbar from '../LandingPage/Navbar';
 import Footer from '../LandingPage/Footer';
 
 import { useAuth } from '../../Context/AuthContext';
 import {
+    extractServerMessage,
     getMyRegistrations,
     getMyResults,
-    getPublicFestival
+    getPublicFestival,
+    getRegistrationAppeal,
+    submitAppeal
 } from '../../Services/ParticipantApi/participantService';
 
 import './MySchedule.css';
@@ -516,6 +522,95 @@ const renderAttendanceOutcome = (registration) => {
     );
 };
 
+// A result can be appealed only when the team was actually ranked;
+// excluded teams keep showing their exclusion reason instead.
+const isRankedResult = (result) =>
+    result?.rank !== null &&
+    result?.rank !== undefined &&
+    normalize(result?.status) !== 'excluded' &&
+    normalize(result?.eligibilityStatus) !== 'excluded' &&
+    !result?.exclusionReason;
+
+const criterionLabel = (criterion) => {
+    const value = String(criterion || '').trim();
+
+    return value
+        ? value.charAt(0).toUpperCase() + value.slice(1).toLowerCase()
+        : 'Not available';
+};
+
+// Same Zod + react-hook-form pattern as the other participant forms.
+const appealSchema = z.object({
+    criterion: z.enum(['design', 'execution', 'impact'], {
+        message: 'Please select the criterion you are appealing.'
+    }),
+    grounds: z.string()
+        .trim()
+        .min(10, 'Grounds must be at least 10 characters.')
+        .max(1000, 'Grounds cannot exceed 1000 characters.')
+});
+
+function AppealForm({ submitting, onSubmit }) {
+    const {
+        register,
+        handleSubmit,
+        formState: { errors }
+    } = useForm({
+        resolver: zodResolver(appealSchema),
+        defaultValues: { criterion: '', grounds: '' }
+    });
+
+    return (
+        <form
+            className="participant-appeal-form"
+            onSubmit={handleSubmit(onSubmit)}
+        >
+            <label>
+                Criterion
+                <select {...register('criterion')}>
+                    <option value="">Select a criterion</option>
+                    <option value="design">Design</option>
+                    <option value="execution">Execution</option>
+                    <option value="impact">Impact</option>
+                </select>
+                {errors.criterion && (
+                    <span className="participant-appeal-field-error">
+                        {errors.criterion.message}
+                    </span>
+                )}
+            </label>
+
+            <label>
+                Grounds for appeal
+                <textarea
+                    rows="4"
+                    maxLength="1000"
+                    placeholder={
+                        'Explain why this criterion average should ' +
+                        'be reviewed (10-1000 characters).'
+                    }
+                    {...register('grounds')}
+                />
+                {errors.grounds && (
+                    <span className="participant-appeal-field-error">
+                        {errors.grounds.message}
+                    </span>
+                )}
+            </label>
+
+            <p className="participant-appeal-note">
+                Your team may submit one appeal for this result. Only the
+                recorded captain can submit it, and it cannot be changed
+                once submitted.
+            </p>
+
+            <button type="submit" disabled={submitting}>
+                {submitting ? 'Submitting appeal…' : 'Submit Appeal'}
+            </button>
+        </form>
+    );
+}
+
 // Prefer the server's grouped schedule; fall back to deriving the groups
 // from the flat registrations list (older response). Cancelled/withdrawn
 // entries are never left in an active group.
@@ -604,8 +699,108 @@ function MySchedule() {
     const [scheduleData, setScheduleData] = useState(null);
     const [festivalStartDate, setFestivalStartDate] = useState('');
     const [myResults, setMyResults] = useState([]);
+    const [appealStates, setAppealStates] = useState({});
+    const [appealFeedback, setAppealFeedback] = useState({});
+    const [submittingAppealId, setSubmittingAppealId] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
+
+    // Appeal state (window, eligibility, existing appeal) for one
+    // ranked registration; failures stay inside that result's card.
+    const fetchAppealState = useCallback(async (registrationId) => {
+        if (!registrationId) return;
+
+        setAppealStates((previous) => ({
+            ...previous,
+            [registrationId]: {
+                ...previous[registrationId],
+                loading: true,
+                error: ''
+            }
+        }));
+
+        try {
+            const data = await getRegistrationAppeal(registrationId);
+
+            setAppealStates((previous) => ({
+                ...previous,
+                [registrationId]: { loading: false, error: '', data }
+            }));
+        } catch (err) {
+            setAppealStates((previous) => ({
+                ...previous,
+                [registrationId]: {
+                    loading: false,
+                    error: extractServerMessage(
+                        err,
+                        'Unable to load the appeal status for this result.'
+                    ),
+                    data: previous[registrationId]?.data || null
+                }
+            }));
+        }
+    }, []);
+
+    // Fetch appeal state only for ranked results, all in parallel and
+    // without blocking the schedule itself from rendering.
+    const fetchAppealStates = useCallback((results) => {
+        const registrationIds = [
+            ...new Set(
+                (results || [])
+                    .filter(isRankedResult)
+                    .map((result) => result.registrationId)
+                    .filter(Boolean)
+            )
+        ];
+
+        registrationIds.forEach((registrationId) => {
+            fetchAppealState(registrationId);
+        });
+    }, [fetchAppealState]);
+
+    const handleSubmitAppeal = async (registrationId, data) => {
+        setSubmittingAppealId(registrationId);
+        setAppealFeedback((previous) => ({
+            ...previous,
+            [registrationId]: null
+        }));
+
+        try {
+            const response = await submitAppeal(registrationId, {
+                criterion: data.criterion,
+                grounds: data.grounds.trim()
+            });
+
+            setAppealFeedback((previous) => ({
+                ...previous,
+                [registrationId]: {
+                    type: 'success',
+                    text: response?.idempotentReplay
+                        ? 'This appeal was already submitted; no ' +
+                          'duplicate was created.'
+                        : extractServerMessage(response, '') ||
+                          'Your appeal has been submitted and is ' +
+                          'awaiting an admin ruling.'
+                }
+            }));
+        } catch (err) {
+            setAppealFeedback((previous) => ({
+                ...previous,
+                [registrationId]: {
+                    type: 'error',
+                    text: extractServerMessage(
+                        err,
+                        'Unable to submit your appeal. Please try again.'
+                    )
+                }
+            }));
+        } finally {
+            setSubmittingAppealId(null);
+            // Refresh the card either way so it shows the server's
+            // current truth (submitted appeal, closed window, ...).
+            fetchAppealState(registrationId);
+        }
+    };
 
     const fetchSchedule = useCallback(async () => {
         try {
@@ -625,11 +820,12 @@ function MySchedule() {
             setFestivalStartDate(
                 festivalResponse.festival?.startDate || ''
             );
-            setMyResults(
-                Array.isArray(resultsResponse)
-                    ? resultsResponse
-                    : resultsResponse?.results || []
-            );
+            const results = Array.isArray(resultsResponse)
+                ? resultsResponse
+                : resultsResponse?.results || [];
+
+            setMyResults(results);
+            fetchAppealStates(results);
 
         } catch (err) {
             setError(
@@ -639,7 +835,7 @@ function MySchedule() {
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [fetchAppealStates]);
 
     useEffect(() => {
         fetchSchedule();
@@ -908,6 +1104,221 @@ function MySchedule() {
         </section>
     );
 
+    // Appeal window, the team's one appeal (if any) and, for the
+    // recorded captain while the window is open, the appeal form.
+    // Shown on ranked result cards only; every team member sees the
+    // status and ruling, only the captain can submit.
+    const renderAppealPanel = (result, eventId) => {
+        const registrationId = result.registrationId;
+
+        if (!registrationId) return null;
+
+        const state = appealStates[registrationId];
+        const feedback = appealFeedback[registrationId];
+        const data = state?.data || null;
+        const appeal = data?.appeal || null;
+        const appealWindow = data?.appealWindow || {};
+        const ruling = appeal?.ruling || null;
+
+        const windowText = appealWindow.isOpen
+            ? `Appeal window open — submit by ${formatDateTime(appealWindow.endsAt)}`
+            : appealWindow.hasClosed
+              ? `Appeal window closed on ${formatDateTime(appealWindow.endsAt)}`
+              : appealWindow.endsAt
+                ? `Appeal deadline: ${formatDateTime(appealWindow.endsAt)}`
+                : 'Appeal window details are not available yet.';
+
+        const rulingVersion =
+            ruling?.publishedResultVersion ??
+            appeal?.currentResultVersion ??
+            null;
+
+        return (
+            <div className="participant-appeal">
+                <div className="participant-appeal-header">
+                    <h4>Appeal</h4>
+
+                    {appeal ? (
+                        <span
+                            className={`participant-appeal-badge ${normalize(appeal.status)}`}
+                        >
+                            {appeal.status || 'Submitted'}
+                        </span>
+                    ) : (
+                        data && (
+                            <span
+                                className={`participant-appeal-badge ${
+                                    appealWindow.isOpen ? 'open' : 'closed'
+                                }`}
+                            >
+                                {appealWindow.isOpen
+                                    ? 'Window Open'
+                                    : 'Window Closed'}
+                            </span>
+                        )
+                    )}
+
+                    {data?.isRecordedCaptain && (
+                        <span className="participant-appeal-badge captain">
+                            Recorded Captain
+                        </span>
+                    )}
+                </div>
+
+                {feedback && (
+                    <p
+                        className={`participant-appeal-feedback ${feedback.type}`}
+                        role={feedback.type === 'error' ? 'alert' : 'status'}
+                    >
+                        {feedback.text}
+                    </p>
+                )}
+
+                {!data && state?.loading ? (
+                    <p>Loading appeal status…</p>
+                ) : !data && state?.error ? (
+                    <>
+                        <p className="participant-appeal-feedback error" role="alert">
+                            {state.error}
+                        </p>
+                        <button
+                            type="button"
+                            className="participant-appeal-retry"
+                            onClick={() => fetchAppealState(registrationId)}
+                        >
+                            Try Again
+                        </button>
+                    </>
+                ) : data ? (
+                    <>
+                        <p>
+                            {windowText}
+                            {appealWindow.firstPublishedAt
+                                ? ` Results first published ${formatDateTime(appealWindow.firstPublishedAt)}.`
+                                : ''}
+                        </p>
+
+                        {appeal ? (
+                            <>
+                                <p>
+                                    Your team has submitted its one appeal
+                                    for this result
+                                    {ruling
+                                        ? ' and it has been ruled on.'
+                                        : '; it is awaiting an admin ruling.'}
+                                </p>
+                                <p>
+                                    Criterion:{' '}
+                                    <strong>
+                                        {criterionLabel(appeal.criterion)}
+                                    </strong>
+                                    {appeal.disputedAverage !== null &&
+                                    appeal.disputedAverage !== undefined
+                                        ? ` • Disputed average: ${formatResultScore(appeal.disputedAverage)}`
+                                        : ''}
+                                    {appeal.submittedAt
+                                        ? ` • Submitted ${formatDateTime(appeal.submittedAt)}`
+                                        : ''}
+                                </p>
+                                {appeal.grounds && (
+                                    <p className="participant-appeal-grounds">
+                                        {appeal.grounds}
+                                    </p>
+                                )}
+                                <p>
+                                    Challenged published version{' '}
+                                    {appeal.challengedResultVersion ?? '—'}
+                                    {' • Current published version '}
+                                    {appeal.currentResultVersion ?? '—'}
+                                    {(appeal.currentRank ?? result.rank) !==
+                                        null &&
+                                    (appeal.currentRank ?? result.rank) !==
+                                        undefined
+                                        ? ` • Current rank ${appeal.currentRank ?? result.rank}`
+                                        : ''}
+                                </p>
+
+                                {ruling && (
+                                    <div className="participant-appeal-ruling">
+                                        <p>
+                                            Ruling:{' '}
+                                            <strong>
+                                                {ruling.decision}
+                                            </strong>
+                                            {ruling.ruledAt
+                                                ? ` • Ruled ${formatDateTime(ruling.ruledAt)}`
+                                                : ''}
+                                        </p>
+                                        {ruling.reasons && (
+                                            <p className="participant-appeal-grounds">
+                                                {ruling.reasons}
+                                            </p>
+                                        )}
+                                        {ruling.certifiedScore !== null &&
+                                            ruling.certifiedScore !==
+                                                undefined && (
+                                                <p>
+                                                    Certified{' '}
+                                                    {criterionLabel(
+                                                        appeal.criterion
+                                                    )}{' '}
+                                                    score:{' '}
+                                                    <strong>
+                                                        {formatResultScore(
+                                                            ruling.certifiedScore
+                                                        )}
+                                                    </strong>
+                                                </p>
+                                            )}
+                                        <p>
+                                            Reviewed version{' '}
+                                            {ruling.reviewedResultVersion ??
+                                                '—'}
+                                            {ruling.publishedResultVersion
+                                                ? ` • Published as version ${ruling.publishedResultVersion}`
+                                                : ''}
+                                        </p>
+                                        {eventId && rulingVersion && (
+                                            <Link
+                                                to={`/results?eventId=${eventId}&version=${rulingVersion}`}
+                                            >
+                                                View Public Results (version{' '}
+                                                {rulingVersion})
+                                            </Link>
+                                        )}
+                                    </div>
+                                )}
+                            </>
+                        ) : data.canAppeal && data.isRecordedCaptain ? (
+                            <AppealForm
+                                submitting={
+                                    submittingAppealId === registrationId
+                                }
+                                onSubmit={(formData) =>
+                                    handleSubmitAppeal(
+                                        registrationId,
+                                        formData
+                                    )
+                                }
+                            />
+                        ) : (
+                            <p>
+                                {data.canAppealReason ||
+                                    (data.isRecordedCaptain
+                                        ? 'You cannot appeal this result.'
+                                        : 'Only the recorded team captain ' +
+                                          'can submit an appeal for this ' +
+                                          'result.')}
+                            </p>
+                        )}
+                    </>
+                ) : (
+                    <p>Loading appeal status…</p>
+                )}
+            </div>
+        );
+    };
+
     // Own published competition results only; rendered solely when the
     // participant actually has one, so the schedule is unchanged
     // before anything is published.
@@ -1036,6 +1447,9 @@ function MySchedule() {
                                     </div>
                                 </div>
                             )}
+
+                            {!excluded &&
+                                renderAppealPanel(result, eventId)}
 
                             <div className="participant-schedule-card-actions">
                                 <Link to={publicResultsPath}>

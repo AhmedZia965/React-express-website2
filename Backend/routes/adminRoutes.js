@@ -30,6 +30,10 @@ import {
     advanceFestivalClock
 } from "../controllers/adminControllers/festivalClockController.js";
 
+import getAppeals from "../controllers/adminControllers/getAppealsController.js";
+import getAppeal from "../controllers/adminControllers/getAppealController.js";
+import ruleAppeal from "../controllers/adminControllers/ruleAppealController.js";
+
 const router = express.Router();
 
 // Router-level protection
@@ -67,5 +71,10 @@ router.post("/invoices/:invoiceId/refunds", recordRefund);
 // Festival Clock
 router.get("/festival-clock", getFestivalClock);
 router.put("/festival-clock", advanceFestivalClock);
+
+// Appeals
+router.get("/appeals", getAppeals);
+router.get("/appeals/:appealId", getAppeal);
+router.put("/appeals/:appealId/rule", ruleAppeal);
 
 export default router;

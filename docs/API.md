@@ -696,6 +696,85 @@ matches the public endpoint.
 Judge competition summary/detail responses additively gain
 `resultsPublished`, `resultsVersion` and `evaluationsLocked`.
 
+## Section 10 — Appeals and result revisions
+
+The recorded captain of a ranked team may challenge one criterion
+(`design`, `execution` or `impact`) once per competition, with written
+grounds (10–1000 characters). The appeal window is
+`[firstPublishedAt, firstPublishedAt + 24 festival hours)`: the closing
+instant is excluded, a later republication never restarts the window
+(every version carries the original `firstPublishedAt`), and a timely
+appeal stays actionable after the window closes. Excluded/unranked
+teams cannot appeal; other roster members can read their team's appeal
+but only the recorded captain may submit it. Grounds and ruling
+reasons are visible only to the team's submitted roster and admins —
+never in public results or audit details.
+
+An admin rules once per appeal, always with reasons. The ruling must
+name the ranking version it reviewed (`expectedResultVersion`); if a
+newer version has since been published the ruling is rejected with
+`409 SUPERSEDED_RANKING` and the current version, so the admin reviews
+the current ranking before ruling. Acceptance requires a certified
+whole score from 0 to 100 that differs from the exact current disputed
+average (an average of 80.33 accepts 80; an average of exactly 80.00
+does not). The certified score replaces that criterion average — judge
+records are never edited — totals are recomputed with the exact
+rational maths, every team is reranked, and exactly one new immutable
+version is published with `source: "Appeal"` and the appeal reference.
+Rejection publishes nothing. Identical submission/ruling retries
+return the recorded outcome (`idempotentReplay: true`) with no
+duplicate version, notifications or audit records; a different second
+appeal or ruling returns `409`. The appellant is notified of the
+ruling, and on acceptance every other member whose rank or displayed
+score changed is notified once (`ResultsRevised`). Appeal submission,
+rulings and republication write audit records with actor, festival
+time and before/after values; earlier versions and rulings are
+preserved.
+
+### `POST /api/participant/registrations/:registrationId/appeal` (Participant only)
+
+Body `{ criterion, grounds }`. `201` with `{ success,
+idempotentReplay, appeal }` (`200` on identical retry). Errors:
+`403 NOT_RECORDED_CAPTAIN`, `404` for non-members,
+`409 NOT_RANKED`, `409 APPEAL_WINDOW_NOT_OPEN`,
+`409 APPEAL_WINDOW_CLOSED`, `409 APPEAL_ALREADY_SUBMITTED`,
+`400` for an invalid criterion or grounds.
+
+### `GET /api/participant/appeals` (Participant only)
+
+`{ success, count, appeals }` for teams whose submitted roster the
+caller was on, including status and any ruling.
+
+### `GET /api/participant/registrations/:registrationId/appeal` (Participant only)
+
+Submitted-roster members only (`404` otherwise). `{ success, appeal,
+appealWindow, canAppeal, canAppealReason, canAppealReasonCode,
+isRecordedCaptain, result }`, where `appeal` is `null` until one is
+submitted and `result` summarises the caller's ranking state.
+
+### `GET /api/admin/appeals?event=&status=&q=` (Admin only)
+
+Appeal queue with optional event (id or code), status
+(`Pending`/`Accepted`/`Rejected`) and free-text filters. Each appeal
+carries the appellant, team, criterion, grounds, submitted time,
+challenged and current result versions, current rank and the disputed
+average display.
+
+### `GET /api/admin/appeals/:appealId` (Admin only)
+
+`{ success, appeal, currentResult, appealWindow }` — the appeal with
+the current published ranking for fresh review.
+
+### `PUT /api/admin/appeals/:appealId/rule` (Admin only)
+
+Body `{ decision: "Accepted" | "Rejected", reasons,
+certifiedScore, expectedResultVersion }` (`certifiedScore` only when
+accepting). Returns `{ success, idempotentReplay, appeal, result }`
+where `result` is the new version on acceptance or the current
+version otherwise. Errors: `400 INVALID_CERTIFIED_SCORE`,
+`400 CERTIFIED_SCORE_UNCHANGED`, `409 SUPERSEDED_RANKING` (with
+`currentResultVersion`), `409 ALREADY_RULED`.
+
 ## Regression baseline and intentional behaviour changes
 
 Baseline: original `main` at `49b1d32`. No backend route, frontend route,
