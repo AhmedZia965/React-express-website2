@@ -53,38 +53,55 @@ const SubmitTeamEntry = () => {
 
     const selectedTeamId = watch('teamId');
 
+    // Login/register return the account id as `id`, not `_id`. Gating the
+    // first fetch on `user._id` meant it never ran and the page stayed on
+    // "Loading your teams..." forever. AuthContext now normalizes both,
+    // and this page accepts either shape and always clears loading.
+    const currentUserId = user?._id || user?.id || null;
+
     const fetchTeams = useCallback(async () => {
+        if (!currentUserId) {
+            setTeams([]);
+            setError('Please log in again to load your teams.');
+            setLoading(false);
+            return;
+        }
+
         try {
             setLoading(true);
             setError('');
 
             const response = await getMyTeams();
 
+            if (response && response.success === false) {
+                throw new Error(
+                    response.message || 'Failed to load your teams.'
+                );
+            }
+
             const myDraftTeams = (response.teams || []).filter(team => {
                 const captainId = team.captain?._id || team.captain;
 
                 return (
                     team.status === 'Draft' &&
-                    captainId?.toString() === user?._id?.toString()
+                    captainId?.toString() === currentUserId.toString()
                 );
             });
 
             setTeams(myDraftTeams);
         } catch (err) {
+            setTeams([]);
             setError(
-                err.response?.data?.message ||
-                'Failed to load your teams.'
+                extractServerMessage(err, 'Failed to load your teams.')
             );
         } finally {
             setLoading(false);
         }
-    }, [user]);
+    }, [currentUserId]);
 
     useEffect(() => {
-        if (user?._id) {
-            fetchTeams();
-        }
-    }, [user, fetchTeams]);
+        fetchTeams();
+    }, [fetchTeams]);
 
     const onSubmit = async (data) => {
         try {
@@ -158,6 +175,10 @@ const SubmitTeamEntry = () => {
         team => team._id === selectedTeamId
     );
 
+    const selectedTeamSize = selectedTeam?.members?.length || 0;
+    const selectedTeamSizeValid =
+        selectedTeamSize >= 2 && selectedTeamSize <= 4;
+
     return (
         <>
             <Navbar />
@@ -174,9 +195,59 @@ const SubmitTeamEntry = () => {
                         </p>
                     </div>
 
+                    <section
+                        className="submit-team-steps"
+                        aria-label="How team registration works"
+                    >
+                        <h2>How team registration works</h2>
+                        <ol>
+                            <li>
+                                <strong>Create a team</strong> for an open
+                                competition. You become its captain and
+                                first member.
+                            </li>
+                            <li>
+                                <strong>Invite members</strong> by email.
+                                A submitted team needs 2 to 4 accepted
+                                members in total, including you.
+                            </li>
+                            <li>
+                                <strong>Members accept</strong> their
+                                invitations. Pending invitations do not
+                                count towards the roster.
+                            </li>
+                            <li>
+                                <strong>Submit the entry here.</strong> The
+                                roster and captaincy lock at submission.
+                                If a place is available and everyone is
+                                eligible the team is confirmed; otherwise
+                                it joins the waiting list.
+                            </li>
+                        </ol>
+                        <div className="submit-team-step-links">
+                            <Link to="/participant/create-team">
+                                Create a team
+                            </Link>
+                            <Link to="/participant/invite-team-member">
+                                Invite members
+                            </Link>
+                            <Link to="/participant/invitations">
+                                My invitations
+                            </Link>
+                        </div>
+                    </section>
+
                     {error && (
                         <div className="submit-team-message error" role="alert">
-                            {error}
+                            {error}{' '}
+                            <button
+                                type="button"
+                                className="submit-team-retry"
+                                onClick={fetchTeams}
+                                disabled={loading}
+                            >
+                                Retry loading teams
+                            </button>
                         </div>
                     )}
 
@@ -201,10 +272,27 @@ const SubmitTeamEntry = () => {
                             <h3>No Draft Teams Available</h3>
 
                             <p>
-                                You do not currently have any teams available
-                                for submission. Create a team and accept
-                                enough invitations before submitting it.
+                                You do not have a draft team that you
+                                captain. Create a team for an open
+                                competition first, invite at least one
+                                member (2 to 4 accepted members in total),
+                                wait for them to accept, then come back
+                                here to submit the entry. Teams you only
+                                belong to as a member are submitted by
+                                their captain.
                             </p>
+
+                            <div className="submit-team-step-links">
+                                <Link to="/participant/create-team">
+                                    Create a team
+                                </Link>
+                                <Link to="/participant/invite-team-member">
+                                    Invite members
+                                </Link>
+                                <Link to="/participant/invitations">
+                                    My invitations
+                                </Link>
+                            </div>
                         </div>
                     ) : (
                         <form
@@ -313,6 +401,22 @@ const SubmitTeamEntry = () => {
                                 </div>
                             )}
 
+                            {selectedTeam && !selectedTeamSizeValid && (
+                                <div
+                                    className="submit-team-message error"
+                                    role="alert"
+                                >
+                                    This team has {selectedTeamSize}{' '}
+                                    accepted member
+                                    {selectedTeamSize === 1 ? '' : 's'}.
+                                    A submitted team needs 2 to 4 accepted
+                                    members, including the captain.{' '}
+                                    <Link to="/participant/invite-team-member">
+                                        Invite members
+                                    </Link>
+                                </div>
+                            )}
+
                             <div className="submit-team-warning">
                                 <strong>Important:</strong>
 
@@ -351,7 +455,11 @@ const SubmitTeamEntry = () => {
 
                             <button
                                 type="submit"
-                                disabled={submitting || !selectedTeamId}
+                                disabled={
+                                    submitting ||
+                                    !selectedTeamId ||
+                                    !selectedTeamSizeValid
+                                }
                             >
                                 {submitting
                                     ? 'Submitting Team...'

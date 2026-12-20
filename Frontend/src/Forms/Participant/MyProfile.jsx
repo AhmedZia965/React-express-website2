@@ -105,11 +105,12 @@ function MyProfile() {
                     university: profile.university || ''
                 });
 
+                // updateUser merges into the previous user itself.
+                // Spreading the stale `user` snapshot here (and the old
+                // unstable updateUser identity) re-triggered this effect
+                // forever, so the form stayed on "Loading profile...".
                 if (updateUser) {
-                    updateUser({
-                        ...user,
-                        ...profile
-                    });
+                    updateUser(profile);
                 }
             } catch (error) {
                 setProfileError(
@@ -180,10 +181,7 @@ function MyProfile() {
             });
 
             if (updateUser) {
-                updateUser({
-                    ...user,
-                    ...updatedProfile
-                });
+                updateUser(updatedProfile);
             }
 
             setProfileSuccess('Your profile has been updated successfully.');
