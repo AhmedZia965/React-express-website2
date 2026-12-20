@@ -218,20 +218,32 @@
 }
 
 .nav-login {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
     text-decoration: none;
     color: var(--text-primary);
-    background: transparent;
-    border: none;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
     font: inherit;
     font-size: 14px;
     font-weight: 600;
     padding: 10px 16px;
     cursor: pointer;
-    transition: color 0.3s ease;
+    transition: all 0.3s ease;
 }
 
 .nav-login:hover {
-    color: var(--accent-light);
+    color: white;
+    background: var(--accent-primary);
+    border-color: var(--accent-primary);
+}
+
+.navbar-auth button.nav-login {
+    appearance: none;
+    -webkit-appearance: none;
 }
 
 .nav-register {
