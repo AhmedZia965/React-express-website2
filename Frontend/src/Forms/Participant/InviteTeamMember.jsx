@@ -1,5 +1,6 @@
 
 import { useState, useEffect, useCallback } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -25,7 +26,11 @@ const invitationSchema = z.object({
 
 function InviteTeamMember() {
 
-    const { isAuthenticated, role } = useAuth();
+    const { user, isAuthenticated, role } = useAuth();
+    const [searchParams] = useSearchParams();
+    const contextEventId = searchParams.get('eventId') || '';
+    const contextTeamId = searchParams.get('teamId') || '';
+    const currentUserId = String(user?._id || user?.id || '');
 
     const [teams, setTeams] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -38,6 +43,7 @@ function InviteTeamMember() {
         handleSubmit,
         reset,
         watch,
+        setValue,
         formState: { errors }
     } = useForm({
         resolver: zodResolver(invitationSchema),
@@ -62,7 +68,17 @@ function InviteTeamMember() {
                 );
             }
 
-            setTeams(response.teams || []);
+            const fetchedTeams = response.teams || [];
+            setTeams(fetchedTeams);
+
+            const contextTeam = fetchedTeams.find((team) =>
+                (contextTeamId && team._id === contextTeamId) ||
+                (contextEventId &&
+                    String(team.event?._id || team.event) === contextEventId)
+            );
+            if (contextTeam) {
+                setValue('teamId', contextTeam._id);
+            }
 
         } catch (error) {
             setMessage(
@@ -76,7 +92,7 @@ function InviteTeamMember() {
         } finally {
             setIsLoading(false);
         }
-    }, []);
+    }, [contextEventId, contextTeamId, setValue]);
 
     useEffect(() => {
         fetchTeams();
@@ -129,6 +145,18 @@ function InviteTeamMember() {
             setIsSubmitting(false);
         }
     };
+
+    const eligibleTeams = teams.filter((team) =>
+        team.status === 'Draft' &&
+        String(team.captain?._id || team.captain) === currentUserId &&
+        (!contextEventId ||
+            String(team.event?._id || team.event) === contextEventId)
+    );
+    const contextTeam = contextEventId
+        ? teams.find(
+            (team) => String(team.event?._id || team.event) === contextEventId
+        )
+        : null;
 
     const selectedTeam = teams.find(
         team => team._id === selectedTeamId
@@ -186,13 +214,27 @@ function InviteTeamMember() {
                         <div className="invite-team-empty">
                             Loading your teams...
                         </div>
-                    ) : teams.length === 0 ? (
+                    ) : eligibleTeams.length === 0 ? (
                         <div className="invite-team-empty">
-                            <h3>No Teams Available</h3>
+                            <h3>No Team To Invite From</h3>
                             <p>
-                                You don't currently have a team in formation.
-                                Create a competition team first.
+                                {contextTeam
+                                    ? `Your team ${contextTeam.teamName} for this competition is ${contextTeam.status}, so invitations are no longer open.`
+                                    : contextEventId
+                                        ? 'You do not have a draft team for the competition you selected yet. Create one first — you will automatically become its captain.'
+                                        : "You don't currently have a draft team that you captain. Create a competition team first."}
                             </p>
+                            {!contextTeam && (
+                                <p>
+                                    <Link
+                                        to={contextEventId
+                                            ? `/participant/create-team?eventId=${contextEventId}`
+                                            : '/participant/create-team'}
+                                    >
+                                        Create a team
+                                    </Link>
+                                </p>
+                            )}
                         </div>
                     ) : (
                         <form onSubmit={handleSubmit(onSubmit)}>
@@ -211,15 +253,7 @@ function InviteTeamMember() {
                                         Choose a team
                                     </option>
 
-                                    {teams
-                                        .filter(team =>
-                                            String(team.captain?._id) ===
-                                            String(
-                                                JSON.parse(
-                                                    localStorage.getItem('user') || '{}'
-                                                )._id
-                                            )
-                                        )
+                                    {eligibleTeams
                                         .map(team => (
                                             <option
                                                 key={team._id}

@@ -121,7 +121,7 @@ function Navbar() {
               <span></span>
             </button>
 
-            <Link to="/" className="navbar-logo" onClick={closeMenu}>
+            <Link to="/" className="navbar-logo" onClick={closeMenu} aria-label="TechFest home">
               <div className="logo-box">T</div>
               <div className="logo-text">
                 <span>TECH<span className="logo-highlight">FEST</span></span>

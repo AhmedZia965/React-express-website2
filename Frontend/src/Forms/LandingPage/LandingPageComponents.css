@@ -5,7 +5,8 @@
 ============================== */
 
 .site-header {
-    width: 100%;
+    width: auto;
+    max-width: 100%;
     background-color: var(--navbar-bg);
     border-bottom: 1px solid var(--border-color);
     position: sticky;
@@ -15,6 +16,8 @@
 }
 
 .navbar-container {
+    max-width: 100%;
+    min-width: 0;
     min-height: 72px;
     margin: 0 auto;
     padding: 0 24px;
@@ -36,6 +39,7 @@
 /* Logo */
 
 .navbar-logo {
+    min-width: 0;
     display: flex;
     align-items: center;
     gap: 12px;
@@ -190,12 +194,17 @@
 @media (min-width: 1025px) {
     body.sidebar-open main,
     body.sidebar-open .site-footer {
+        width: calc(100% - var(--sidebar-width));
+        max-width: calc(100% - var(--sidebar-width));
         margin-left: var(--sidebar-width);
     }
 
     main,
     .site-footer {
-        transition: margin-left 0.3s ease;
+        width: auto;
+        max-width: 100%;
+        min-width: 0;
+        transition: margin-left 0.3s ease, width 0.3s ease;
     }
 }
 
@@ -309,7 +318,9 @@
 ============================== */
 
 .site-footer {
-    width: 100%;
+    width: auto;
+    max-width: 100%;
+    min-width: 0;
     background-color: var(--footer-bg);
     color: #f8fafc;
     border-top: 1px solid var(--border-color);
@@ -322,7 +333,7 @@
     padding: 65px 24px;
 
     display: grid;
-    grid-template-columns: 2fr 1fr 1fr 1fr;
+    grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
     gap: 45px;
 }
 
@@ -410,6 +421,7 @@
 /* Footer Columns */
 
 .footer-column {
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 15px;
@@ -423,6 +435,8 @@
 
 .footer-column a {
     width: fit-content;
+    max-width: 100%;
+    overflow-wrap: anywhere;
     color: #cbd5e1;
     text-decoration: none;
     font-size: 14px;
@@ -539,7 +553,7 @@
     }
 
     .logo-text {
-        font-size: 18px;
+        display: none;
     }
 
     .logo-text small {

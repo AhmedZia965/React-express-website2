@@ -1,6 +1,6 @@
 
 import { useState, useEffect, useCallback } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -29,8 +29,11 @@ const submitSchema = z.object({
 
 const SubmitTeamEntry = () => {
     const { user } = useAuth();
+    const [searchParams] = useSearchParams();
+    const contextEventId = searchParams.get('eventId') || '';
 
     const [teams, setTeams] = useState([]);
+    const [allTeams, setAllTeams] = useState([]);
     const [loading, setLoading] = useState(true);
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState('');
@@ -42,6 +45,7 @@ const SubmitTeamEntry = () => {
         handleSubmit,
         watch,
         reset,
+        setValue,
         formState: { errors }
     } = useForm({
         resolver: zodResolver(submitSchema),
@@ -62,6 +66,7 @@ const SubmitTeamEntry = () => {
     const fetchTeams = useCallback(async () => {
         if (!currentUserId) {
             setTeams([]);
+            setAllTeams([]);
             setError('Please log in again to load your teams.');
             setLoading(false);
             return;
@@ -79,25 +84,35 @@ const SubmitTeamEntry = () => {
                 );
             }
 
-            const myDraftTeams = (response.teams || []).filter(team => {
+            const fetchedTeams = response.teams || [];
+            setAllTeams(fetchedTeams);
+
+            const myDraftTeams = fetchedTeams.filter(team => {
                 const captainId = team.captain?._id || team.captain;
+                const teamEventId = team.event?._id || team.event;
 
                 return (
                     team.status === 'Draft' &&
-                    captainId?.toString() === currentUserId.toString()
+                    captainId?.toString() === currentUserId.toString() &&
+                    (!contextEventId ||
+                        teamEventId?.toString() === contextEventId)
                 );
             });
 
             setTeams(myDraftTeams);
+            if (contextEventId && myDraftTeams.length === 1) {
+                setValue('teamId', myDraftTeams[0]._id);
+            }
         } catch (err) {
             setTeams([]);
+            setAllTeams([]);
             setError(
                 extractServerMessage(err, 'Failed to load your teams.')
             );
         } finally {
             setLoading(false);
         }
-    }, [currentUserId]);
+    }, [currentUserId, contextEventId, setValue]);
 
     useEffect(() => {
         fetchTeams();
@@ -175,6 +190,22 @@ const SubmitTeamEntry = () => {
         team => team._id === selectedTeamId
     );
 
+    const contextTeam = contextEventId
+        ? allTeams.find(
+            team => String(team.event?._id || team.event) === contextEventId
+        )
+        : null;
+    const contextCompetitionLabel = contextTeam?.event
+        ? `${contextTeam.event.code || ''} ${contextTeam.event.title || ''}`.trim()
+        : '';
+    const createTeamPath = contextEventId
+        ? `/participant/create-team?eventId=${contextEventId}`
+        : '/participant/create-team';
+    const invitePath = contextEventId
+        ? `/participant/invite-team-member?eventId=${contextEventId}` +
+          (contextTeam ? `&teamId=${contextTeam._id}` : '')
+        : '/participant/invite-team-member';
+
     const selectedTeamSize = selectedTeam?.members?.length || 0;
     const selectedTeamSizeValid =
         selectedTeamSize >= 2 && selectedTeamSize <= 4;
@@ -225,10 +256,10 @@ const SubmitTeamEntry = () => {
                             </li>
                         </ol>
                         <div className="submit-team-step-links">
-                            <Link to="/participant/create-team">
+                            <Link to={createTeamPath}>
                                 Create a team
                             </Link>
-                            <Link to="/participant/invite-team-member">
+                            <Link to={invitePath}>
                                 Invite members
                             </Link>
                             <Link to="/participant/invitations">
@@ -269,24 +300,40 @@ const SubmitTeamEntry = () => {
                         </div>
                     ) : teams.length === 0 ? (
                         <div className="submit-team-empty">
-                            <h3>No Draft Teams Available</h3>
+                            <h3>
+                                {contextTeam
+                                    ? 'Your Team For This Competition'
+                                    : 'No Draft Teams Available'}
+                            </h3>
 
-                            <p>
-                                You do not have a draft team that you
-                                captain. Create a team for an open
-                                competition first, invite at least one
-                                member (2 to 4 accepted members in total),
-                                wait for them to accept, then come back
-                                here to submit the entry. Teams you only
-                                belong to as a member are submitted by
-                                their captain.
-                            </p>
+                            {contextTeam ? (
+                                <p>
+                                    <strong>{contextTeam.teamName}</strong>
+                                    {contextCompetitionLabel
+                                        ? ` — ${contextCompetitionLabel}`
+                                        : ''}
+                                    {' '}is currently{' '}
+                                    <strong>{contextTeam.status}</strong>{' '}
+                                    with {contextTeam.members?.length || 0}{' '}
+                                    accepted member
+                                    {(contextTeam.members?.length || 0) === 1 ? '' : 's'}.
+                                    {contextTeam.status === 'Draft'
+                                        ? ' Only its captain can submit this entry.'
+                                        : ' This entry has already been submitted; see My Schedule for its status.'}
+                                </p>
+                            ) : (
+                                <p>
+                                    {contextEventId
+                                        ? 'You do not have a team for the competition you selected yet. Create one first — you will automatically become its captain — then invite at least one member (2 to 4 accepted members in total), wait for them to accept, and come back here to submit.'
+                                        : 'You do not have a draft team that you captain. Create a team for an open competition first, invite at least one member (2 to 4 accepted members in total), wait for them to accept, then come back here to submit the entry. Teams you only belong to as a member are submitted by their captain.'}
+                                </p>
+                            )}
 
                             <div className="submit-team-step-links">
-                                <Link to="/participant/create-team">
+                                <Link to={createTeamPath}>
                                     Create a team
                                 </Link>
-                                <Link to="/participant/invite-team-member">
+                                <Link to={invitePath}>
                                     Invite members
                                 </Link>
                                 <Link to="/participant/invitations">
@@ -411,7 +458,7 @@ const SubmitTeamEntry = () => {
                                     {selectedTeamSize === 1 ? '' : 's'}.
                                     A submitted team needs 2 to 4 accepted
                                     members, including the captain.{' '}
-                                    <Link to="/participant/invite-team-member">
+                                    <Link to={invitePath}>
                                         Invite members
                                     </Link>
                                 </div>

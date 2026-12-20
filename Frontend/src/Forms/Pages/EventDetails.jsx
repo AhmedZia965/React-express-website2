@@ -352,7 +352,7 @@ function EventDetails() {
 
                                         {event.state === 'Open' && (
                                             <Link
-                                                to="/participant/create-team"
+                                                to={`/participant/create-team?eventId=${id}`}
                                                 className="competition-action-button"
                                             >
                                                 Create Team
@@ -360,7 +360,7 @@ function EventDetails() {
                                         )}
 
                                         <Link
-                                            to="/participant/submit-team-entry"
+                                            to={`/participant/submit-team-entry?eventId=${id}`}
                                             className="competition-action-button"
                                         >
                                             Submit Team Entry
@@ -374,7 +374,7 @@ function EventDetails() {
                                         </Link>
 
                                         <Link
-                                            to="/participant/invite-team-member"
+                                            to={`/participant/invite-team-member?eventId=${id}`}
                                             className="competition-action-button secondary"
                                         >
                                             Invite Team Members
